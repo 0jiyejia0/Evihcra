@@ -8,6 +8,7 @@
 
 ## 📥 下载
 
+- GitHub Releases：[v0.1.0](https://github.com/Henglie/Evihcra/releases/tag/v0.1.0)
 - 百度网盘下载：[https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000)
 - 夸克网盘下载：[https://pan.quark.cn/s/886145399d4d](https://pan.quark.cn/s/886145399d4d)
 
