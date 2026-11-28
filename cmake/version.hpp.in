@@ -1,0 +1,2 @@
+#pragma once
+#define EVIHCRA_VERSION "@PROJECT_VERSION@"

@@ -1,0 +1,22 @@
+{
+  "source_size": [
+    1254,
+    1254
+  ],
+  "icon_sizes": [
+    16,
+    20,
+    24,
+    32,
+    40,
+    48,
+    64,
+    128,
+    256
+  ],
+  "files": {
+    "src/windows/assets/icon.png": "873f2cb75b371ce472859816bcc78af36d567282d85a144674ab01a3d905d6c3",
+    "src/windows/assets/icon.ico": "abf51d6ac64128309c96ba4df338545baf053c6a122d859cef31765009adcb95",
+    "docs/images/icon.png": "bdb9d86da23a4aaf77357adc762892a73c5a8f864aa335dcf2f4c02c8dcd974c"
+  }
+}

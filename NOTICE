@@ -1,0 +1,17 @@
+Evihcra / 不压缩包
+Copyright 2026 Henglie / EternalBlaze
+Project-authored code is licensed under Apache-2.0. See LICENSE.
+
+Mbed TLS 3.6.5
+Copyright The Mbed TLS Contributors. Individual files retain upstream notices.
+Used under the Apache-2.0 alternative of its dual license.
+Source: https://github.com/Mbed-TLS/mbedtls/tree/v3.6.5
+License: third_party/mbedtls/LICENSE.
+The AES, SHA-1, SHA-256, HMAC/PBKDF2, constant-time and platform utility
+sources are compiled into the application. Included upstream files are
+unmodified. The project configuration is src/core/crypto_config.h.
+Source archive SHA256:
+b7cbbfb717f0c38521192d7954a2eb6b7ada5a10a44f72dadbae6655e7300023
+
+7-Zip is used only as an independent development-time test decoder.
+No 7-Zip or UnRAR source code or executable is linked into the application.

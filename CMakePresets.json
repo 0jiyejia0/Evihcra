@@ -1,0 +1,10 @@
+{
+  "version": 3,
+  "configurePresets": [
+    { "name": "windows-release", "generator": "Ninja", "binaryDir": "${sourceDir}/build/windows-x64-release", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "windows-debug", "inherits": "windows-release", "binaryDir": "${sourceDir}/build/windows-x64-debug", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+    { "name": "windows-release-x86", "inherits": "windows-release", "binaryDir": "${sourceDir}/build/windows-x86-release" },
+    { "name": "windows-release-arm64", "inherits": "windows-release", "binaryDir": "${sourceDir}/build/windows-arm64-release" },
+    { "name": "native-release", "generator": "Ninja", "binaryDir": "${sourceDir}/build/native-release", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "EVIHCRA_GUI": "OFF" } }
+  ]
+}

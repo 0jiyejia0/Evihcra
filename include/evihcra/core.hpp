@@ -1,0 +1,77 @@
+#pragma once
+#include <atomic>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace evihcra {
+using Bytes = std::vector<std::uint8_t>;
+namespace fs = std::filesystem;
+struct Error : std::runtime_error {
+    std::string key;
+    explicit Error(std::string code, std::string detail = {})
+        : std::runtime_error(detail.empty() ? code : detail), key(std::move(code)) {}
+};
+struct Options {
+    std::vector<fs::path> inputs;
+    fs::path output;
+    std::string format = "zip";
+    std::string codec = "deflate";
+    std::string encryption = "none";
+    std::string password;
+    double target = 300.0;
+    double tolerance = -1.0; // percentage points; negative means nearest representable
+    bool maximize = false;
+    bool pure = false;
+    // Zero means no application-imposed cap. Positive values are optional
+    // caller-selected limits, not a restriction on supported file sizes.
+    std::uint64_t max_blocks = 0;
+    std::uint64_t max_input = 0;
+    std::uint64_t max_output = 0;
+};
+struct Member {
+    fs::path path;
+    std::string name;
+    std::uint64_t size = 0;
+    bool directory = false;
+    fs::file_time_type modified{};
+};
+struct EncodingPlan {
+    unsigned width = 15;
+    std::uint64_t blocks = 1;
+    std::uint64_t packed_size = 0;
+};
+struct Plan {
+    std::vector<Member> members;
+    std::vector<EncodingPlan> streams;
+    std::uint64_t source_size = 0;
+    std::uint64_t stream_size = 0; // may include TAR framing
+    std::uint64_t archive_size = 0;
+    double ratio = 0;
+    double error = 0;
+    bool uses_tar = false;
+    bool uses_zip64 = false;
+};
+struct Control {
+    std::atomic_bool *cancelled = nullptr;
+    std::function<void(std::uint64_t, std::uint64_t)> progress;
+    void check() const;
+};
+Plan plan_archive(const Options &, const Control & = {});
+Plan create_archive(const Options &, const Control & = {});
+std::uint32_t crc32(const Bytes &);
+std::uint32_t adler32(const Bytes &);
+EncodingPlan plan_deflate(std::uint64_t, double desired_bytes, std::uint64_t cap, bool maximize,
+                          bool pure);
+EncodingPlan plan_lzma2(std::uint64_t, double desired_bytes, std::uint64_t cap, bool maximize,
+                        bool pure);
+Bytes encode_deflate(const Bytes &, const EncodingPlan &, const Control & = {});
+Bytes encode_lzma2(const Bytes &, const EncodingPlan &, const Control & = {});
+std::string text(const std::string &key, const std::string &language = "zh");
+std::string json_escape(const std::string &);
+std::string plan_json(const Plan &, const Options &, bool written);
+std::string utf8(const fs::path &);
+} // namespace evihcra

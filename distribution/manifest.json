@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "project": "Evihcra",
+  "version_file": "VERSION",
+  "public_repository": "https://github.com/Henglie/Evihcra",
+  "public_source": {
+    "files": [
+      ".clang-format", ".gitignore", "CMakeLists.txt", "CMakePresets.json", "VERSION",
+      "LICENSE", "NOTICE", "README.md", "README_EN.md", "CHANGELOG.md", "CONTRIBUTING.md", "介绍文章.md",
+      "distribution/manifest.json", "third_party/checksums.json",
+      "实验文件/notes.txt", "实验文件/sample.bin", "实验文件/table.csv", "实验文件/demo-300.zip",
+      "tools/build.ps1", "tools/generate_icon.py", "tools/capture_screenshots.py", "tools/distribution.py",
+      "tests/core_tests.cpp", "tests/interop.py", "tests/gui_smoke.py", "tests/streaming_limits.py"
+    ],
+    "trees": ["cmake", "include", "src", "third_party/mbedtls", "docs/images"],
+    "reject_globs": [
+      "**/__pycache__/**", "**/*.pyc", "**/*.obj", "**/*.pdb", "**/*.exe", "**/*.dll", "**/*.lib",
+      "**/*.log", "**/*.tmp", "**/.env", "**/.env.*", "**/*.key", "**/*.pem", "**/*.pfx", "**/*.user"
+    ]
+  },
+  "internal_only": {
+    "files": [
+      "agent.md", "AGENTS.md", "PROGRESS.md", "发布清单.md", "docs/route.md", "docs/rar-research.md",
+      "启动无限制Codex.ps1", "启动OpenCode.ps1"
+    ],
+    "trees": ["参考资料", "docs/sources", "evidence", ".cache", "build", "dist", ".git"]
+  },
+  "user_package": {
+    "common": [
+      {"source": "VERSION", "destination": "VERSION"},
+      {"source": "实验文件/notes.txt", "destination": "实验文件/notes.txt"},
+      {"source": "实验文件/sample.bin", "destination": "实验文件/sample.bin"},
+      {"source": "实验文件/table.csv", "destination": "实验文件/table.csv"},
+      {"source": "实验文件/demo-300.zip", "destination": "实验文件/demo-300.zip"},
+      {"source": "README.md", "destination": "README.md"},
+      {"source": "README_EN.md", "destination": "README_EN.md"},
+      {"source": "CHANGELOG.md", "destination": "CHANGELOG.md"},
+      {"source": "CONTRIBUTING.md", "destination": "CONTRIBUTING.md"},
+      {"source": "distribution/manifest.json", "destination": "distribution/manifest.json"},
+      {"source": "介绍文章.md", "destination": "介绍文章.md"},
+      {"source": "LICENSE", "destination": "LICENSE"},
+      {"source": "NOTICE", "destination": "NOTICE"},
+      {"source": "third_party/mbedtls/LICENSE", "destination": "third_party/mbedtls/LICENSE"}
+    ],
+    "trees": [
+      {"source": "docs/images", "destination": "docs/images"}
+    ],
+    "targets": {
+      "windows-x64": [
+        {"source": "build/windows-x64-release/Evihcra.exe", "destination": "Evihcra.exe"},
+        {"source": "build/windows-x64-release/evihcra-cli.exe", "destination": "evihcra-cli.exe"}
+      ],
+      "windows-x86": [
+        {"source": "build/windows-x86-release/Evihcra.exe", "destination": "Evihcra.exe"},
+        {"source": "build/windows-x86-release/evihcra-cli.exe", "destination": "evihcra-cli.exe"}
+      ],
+      "windows-arm64": [
+        {"source": "build/windows-arm64-release/Evihcra.exe", "destination": "Evihcra.exe"},
+        {"source": "build/windows-arm64-release/evihcra-cli.exe", "destination": "evihcra-cli.exe"}
+      ],
+      "linux-x64-cli": [
+        {"source": "build/linux-x64-release/evihcra-cli", "destination": "evihcra-cli"}
+      ]
+    }
+  },
+  "default_for_unlisted_files": "internal-unclassified"
+}
