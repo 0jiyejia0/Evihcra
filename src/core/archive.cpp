@@ -155,17 +155,6 @@ std::vector<Member> collect(const Options &o, const Control &control) {
               [](const auto &a, const auto &b) { return a.name < b.name; });
     return entries;
 }
-Bytes vli(std::uint64_t n) {
-    if (n > INT64_MAX)
-        throw Error("size_overflow");
-    Bytes out;
-    do {
-        auto c = static_cast<std::uint8_t>(n & 127);
-        n >>= 7;
-        out.push_back(c | (n ? 128 : 0));
-    } while (n);
-    return out;
-}
 Bytes seven_uint(std::uint64_t n) {
     for (unsigned i = 0; i < 8; ++i)
         if (n < (1ull << (7 + 7 * i))) {
@@ -477,11 +466,9 @@ std::uint64_t size_of(const Plan &p, const Options &o) {
                 size = add64(size, crypt_size(p.streams[i].packed_size, o));
         return size;
     }
-    auto raw = p.streams[0].packed_size;
-    if (!is_xz(o))
-        return add64(raw, is_gzip(o) ? 18 : 6);
-    auto index = 2 + vli(add64(16, raw)).size() + vli(p.stream_size).size();
-    return add64(align64(raw, 4), add64(40, add64(align64(index, 4), 4)));
+    if (is_xz(o))
+        return xz_size(p.stream_size, p.streams[0]);
+    return add64(p.streams[0].packed_size, is_gzip(o) ? 18 : 6);
 }
 std::uint64_t raw_size(const Plan &p) {
     std::uint64_t size = 0;
@@ -673,18 +660,14 @@ void make_wrapper(AtomicOutput &output, const Plan &p, const Options &o, const C
         source = std::make_unique<TarSource>(p, control);
     else
         source = std::make_unique<FileSource>(p.members[0], control);
+    if (is_xz(o)) {
+        stream_xz(*source, p.stream_size, p.streams[0], output, control);
+        return;
+    }
     if (is_gzip(o))
         output.bytes({31, 139, 8, 0, 0, 0, 0, 0, 0, 255});
-    else if (!is_xz(o))
+    else
         output.bytes({0x78, 1});
-    else {
-        Bytes header{0xfd, '7', 'z', 'X', 'Z', 0, 0, 1};
-        le(header, crc32({0, 1}), 4);
-        Bytes block{2, 0, 0x21, 1, 8, 0, 0, 0};
-        append(header, block);
-        le(header, crc32(block), 4);
-        output.bytes(header);
-    }
     auto raw_start = output.position();
     auto sums = encode(*source, p.stream_size, p.streams[0], output, o, control);
     auto raw = output.position() - raw_start;
@@ -694,25 +677,8 @@ void make_wrapper(AtomicOutput &output, const Plan &p, const Options &o, const C
     if (is_gzip(o)) {
         le(tail, sums.crc32(), 4);
         le(tail, p.stream_size & 0xffffffffu, 4);
-    } else if (!is_xz(o))
+    } else
         be32(tail, sums.adler32());
-    else {
-        tail.resize(static_cast<std::size_t>((4 - raw % 4) % 4), 0);
-        le(tail, sums.crc32(), 4);
-        Bytes index{0, 1};
-        append(index, vli(add64(16, raw)));
-        append(index, vli(p.stream_size));
-        while (index.size() % 4)
-            index.push_back(0);
-        append(tail, index);
-        le(tail, crc32(index), 4);
-        Bytes footer;
-        le(footer, index.size() / 4, 4);
-        append(footer, Bytes{0, 1});
-        le(tail, crc32(footer), 4);
-        append(tail, footer);
-        append(tail, std::string("YZ"));
-    }
     output.bytes(tail);
 }
 } // namespace
@@ -748,14 +714,36 @@ Plan plan_archive(const Options &o, const Control &control) {
     double desired = static_cast<double>(p.source_size) * (o.target / 100.0);
     if (!std::isfinite(desired))
         throw Error("size_overflow");
+    // Fat DEFLATE headers and LZMA-coded chunks only once the 0.1.1 templates
+    // cannot reach the target for the whole archive, so in-reach targets keep
+    // their earlier output byte for byte (xz stages its own search).
+    bool wide = o.maximize;
+    if (!o.maximize && !o.pure && !is_xz(o)) {
+        try {
+            for (std::size_t i = 0; i < p.streams.size(); ++i) {
+                auto n = is_zip(o) || is_seven(o) ? p.members[i].size : p.stream_size;
+                if (n || !(is_zip(o) || is_seven(o)))
+                    p.streams[i] = use_lzma(o)
+                                       ? plan_lzma2(n, 0, o.max_blocks, true, false, false)
+                                       : plan_deflate(n, 0, o.max_blocks, true, false, false);
+            }
+            wide = desired > static_cast<double>(size_of(p, o));
+        } catch (const Error &error) {
+            if (error.key != "size_overflow")
+                throw;
+        }
+        for (auto &stream : p.streams)
+            stream = {0, 0, 0};
+    }
     std::vector<EncodingPlan> best;
     std::uint64_t best_size = 0;
     long double best_error = std::numeric_limits<long double>::infinity();
     std::uint64_t last_size = UINT64_MAX;
     for (int pass = 0; pass < 8; ++pass) {
         control.check();
-        auto overhead = size_of(p, o) - raw_size(p);
-        auto available = desired - static_cast<double>(overhead);
+        // xz planning sizes its own container (Block count and checks vary).
+        auto available =
+            is_xz(o) ? desired : desired - static_cast<double>(size_of(p, o) - raw_size(p));
         for (std::size_t i = 0; i < p.streams.size(); ++i) {
             control.check();
             auto n = is_zip(o) || is_seven(o) ? p.members[i].size : p.stream_size;
@@ -765,8 +753,10 @@ Plan plan_archive(const Options &o, const Control &control) {
                 (is_zip(o) || is_seven(o))
                     ? (p.stream_size ? available * (static_cast<double>(n) / p.stream_size) : 0)
                     : available;
-            p.streams[i] = use_lzma(o) ? plan_lzma2(n, share, o.max_blocks, o.maximize, o.pure)
-                                       : plan_deflate(n, share, o.max_blocks, o.maximize, o.pure);
+            p.streams[i] = is_xz(o) ? plan_xz(n, available, o.max_blocks, o.maximize, o.pure)
+                           : use_lzma(o)
+                               ? plan_lzma2(n, share, o.max_blocks, o.maximize, o.pure, wide)
+                               : plan_deflate(n, share, o.max_blocks, o.maximize, o.pure, wide);
         }
         auto size = size_of(p, o);
         auto error = std::abs(static_cast<long double>(size) - desired);
@@ -808,8 +798,8 @@ Plan plan_archive(const Options &o, const Control &control) {
                 double wanted = static_cast<double>(previous.packed_size) +
                                 desired - static_cast<double>(p.archive_size);
                 p.streams[i] = use_lzma(o)
-                                   ? plan_lzma2(n, wanted, o.max_blocks, false, false)
-                                   : plan_deflate(n, wanted, o.max_blocks, false, false);
+                                   ? plan_lzma2(n, wanted, o.max_blocks, false, false, wide)
+                                   : plan_deflate(n, wanted, o.max_blocks, false, false, wide);
                 auto size = size_of(p, o);
                 auto error = std::abs(static_cast<long double>(size) - desired);
                 if (error < best_error) {
@@ -902,8 +892,8 @@ std::string plan_json(const Plan &p, const Options &o, bool written) {
             out << ',';
         auto &e = p.streams[i];
         out << "{\"literal_bits\":" << e.width << ",\"blocks\":" << e.blocks
-            << ",\"packed_bytes\":" << e.packed_size
-            << ",\"lower_width_blocks\":" << e.lower_blocks << '}';
+            << ",\"packed_bytes\":" << e.packed_size << ",\"lower_width_blocks\":" << e.lower_blocks
+            << ",\"fat_blocks\":" << e.fat_blocks << ",\"xz_blocks\":" << e.xz_blocks << '}';
     }
     out << "]}";
     return out.str();
