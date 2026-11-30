@@ -224,7 +224,8 @@ def self_archive(executable, source, archive, fmt, wanted_bytes):
             "encoder_sha256": digest(executable)}
 
 
-def package_export(root, manifest, inventories, destination, version, self_encoder=None, wanted_bytes=None):
+def package_export(root, manifest, inventories, destination, version, self_encoder=None, wanted_bytes=None,
+                   target_sizes=None):
     destination = destination.resolve()
     if destination.exists():
         raise ValueError("Package output must be a new directory")
@@ -271,10 +272,11 @@ def package_export(root, manifest, inventories, destination, version, self_encod
         directories.add(name)
         members = [stage, *sorted(stage.rglob("*"))]
         self_result = None
+        target_bytes = (target_sizes or {}).get(target, wanted_bytes)
         if not target.startswith("linux-"):
             archive = destination / (name + ".zip")
             if self_encoder:
-                self_result = self_archive(self_encoder, stage, archive, "zip", wanted_bytes)
+                self_result = self_archive(self_encoder, stage, archive, "zip", target_bytes)
             else:
                 with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
                     for path in members:
@@ -306,7 +308,7 @@ def package_export(root, manifest, inventories, destination, version, self_encod
                 try:
                     with tarfile.open(tar_path, "w", format=tarfile.PAX_FORMAT) as bundle:
                         add_tar_members(bundle)
-                    self_result = self_archive(self_encoder, tar_path, archive, "xz", wanted_bytes)
+                    self_result = self_archive(self_encoder, tar_path, archive, "xz", target_bytes)
                 finally:
                     tar_path.unlink()
             else:
@@ -343,7 +345,9 @@ def main():
     parser.add_argument("--package-output", type=Path, help="Stage, archive and verify all package targets locally")
     parser.add_argument("--self-encoder", type=Path, help="Use this Evihcra CLI to encode the complete packages")
     parser.add_argument("--self-size-mib", type=float, default=10,
-                        help="Approximate package size when using --self-encoder (default: 10 MiB)")
+                         help="Approximate package size when using --self-encoder (default: 10 MiB)")
+    parser.add_argument("--self-target-size-mib", action="append", default=[], metavar="TARGET=MIB",
+                        help="Override a self-encoded target size; repeat for additional targets")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     if args.self_encoder and not args.package_output:
@@ -356,6 +360,18 @@ def main():
     root = Path(__file__).resolve().parents[1]
     manifest_path = root / "distribution/manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    target_sizes = {}
+    for override in args.self_target_size_mib:
+        try:
+            target, size = override.split("=", 1)
+            mib = float(size)
+            if not encoder or target not in manifest["user_package"]["targets"] or target in target_sizes:
+                raise ValueError()
+            if not math.isfinite(mib) or mib <= 0:
+                raise ValueError()
+            target_sizes[target] = round(mib * 1024 * 1024)
+        except ValueError:
+            parser.error("--self-target-size-mib requires a unique known TARGET and positive finite MIB with --self-encoder")
     if args.write_gitignore:
         (root / ".gitignore").write_text(expected_gitignore(manifest), encoding="utf-8", newline="\n")
     sources = source_files(root, manifest)
@@ -371,7 +387,8 @@ def main():
         result["source_export"] = source_export(root, sources, args.source_output)
     if args.package_output:
         result["packages"] = package_export(root, manifest, result["user_packages"], args.package_output,
-                                             result["version"], encoder, round(args.self_size_mib * 1024 * 1024))
+                                             result["version"], encoder, round(args.self_size_mib * 1024 * 1024),
+                                             target_sizes)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")

@@ -73,7 +73,7 @@ GUI 自动化另需 pywin32、Pillow 与独立 7-Zip（验证 GUI 生成的 AES 
 py -3.11 tools/capture_screenshots.py --exe build/windows-x64-release/Evihcra.exe --images docs/images --evidence evidence/about-readme
 ```
 
-软件内关于页为单页面，只放名称、版本、作者、架构、仓库和构建日期，保留复制信息及内置投喂；没有版权信息、许可证和第三方页签或正文。产品介绍分别维护 `README.md`、`README_EN.md` 和 `介绍文章.md`。作者可直接编辑这些文本。公开仓库为 `Henglie/Evihcra`，完整发行附件见 [GitHub Releases](https://github.com/Henglie/Evihcra/releases)。
+软件内关于页为单页面，只放名称、版本、作者、架构、仓库和构建日期，保留复制信息及内置投喂；没有版权信息、许可证和第三方页签或正文。产品介绍维护中文 `README.md`、日/韩/英/法/俄/阿/土七份 `README_*.md` 和 `介绍文章.md`；八语言 README 首屏互链。作者可直接编辑这些文本。公开仓库为 `Henglie/Evihcra`，当前完整发行附件见 [v0.1.1](https://github.com/Henglie/Evihcra/releases/tag/v0.1.1)。
 
 测试脚本不是产品运行依赖；独立解压器不随应用分发。
 
@@ -85,7 +85,7 @@ py -3.11 tools/capture_screenshots.py --exe build/windows-x64-release/Evihcra.ex
 |---|---|---|---|
 | 可公开实现 | `src/`、`include/`、`cmake/`、CMake 工程、内置依赖及许可 | 是 | 编译进程序；不带源码 |
 | 可公开工程工具 | 清单指定的 `tools/`、`tests/`、格式配置 | 是 | 否 |
-| 可公开文档资源 | 中英 README、介绍文章、CHANGELOG、CONTRIBUTING、图标与中性截图 | 是 | 按用户包清单附带文档和截图 |
+| 可公开文档资源 | 八语言 README、介绍文章、CHANGELOG、CONTRIBUTING、图标与中性截图 | 是 | 按用户包清单附带文档和截图 |
 | 用户运行产物 | 对应平台的 GUI / CLI | 否，成品另行发行 | 是 |
 | 随包实验资源 | `实验文件/` 中文章演示的三个原文件和 `demo-300.zip` | 是，精确列入白名单 | 是，供直接解压比对 |
 | 内部记录与原始材料 | 协作规则、进度、授权、内部研究、原资料工作副本、证据、缓存、代理启动脚本 | 否 | 否 |
@@ -103,13 +103,15 @@ py -3.11 tools/distribution.py --source-output .cache/public-source-review --rep
 # 构建各目标后，生成本地完整包；输出目录必须不存在
 py -3.11 tools/distribution.py --package-output dist/0.1.1 --report evidence/package-export.json
 
-# 用 Evihcra 自己把每个完整包编码到约 10 MiB
-py -3.11 tools/distribution.py --package-output dist/0.1.1-self --self-encoder build/windows-x64-release/Evihcra.exe --self-size-mib 10 --report evidence/self-package-export.json
+# 用 Evihcra 自己编码：其他目标约 10 MiB，Android 完整包约 24 MiB
+py -3.11 tools/distribution.py --package-output dist/0.1.1-self --self-encoder build/windows-x64-release/Evihcra.exe --self-size-mib 10 --self-target-size-mib android-test=24 --report evidence/self-package-export.json
 ```
 
 `.gitignore` 由清单生成，采用默认忽略、逐项放行；不能用它代替对已跟踪 Git 历史的审查。正式源码上传前，必须从白名单导出的独立源码树构建，确保不依赖内部目录。内部 `发布清单.md` 记录授权和发行状态，不进入公开源码。完整包使用各自的程序架构，Windows 为 ZIP，Linux CLI 为 tar.xz 并保留可执行权限。生成后逐成员校验路径、大小及 SHA-256，再做独立解包与入口验证；本地打包不等于已上传发行。
 
 `--self-encoder` 用指定的现用 CLI 编码：Windows 直接生成 ZIP；Linux 先生成保留可执行权限的 TAR，再由 Evihcra 编码为 XZ。目标大小通过真实编码开销达到，不添加填充文件或无效数据。报告记录目标/实际大小、编码器哈希和所有包的 SHA-256。
+
+Android 三 ABI APK 本身已超过 10 MiB，完整包使用 `--self-target-size-mib android-test=24` 编码为约 24 MiB ZIP，保持已验调试签名原样。macOS 在 runner 上执行 `tools/package_macos.py --app build/macos/Evihcra.app --output build/macos-distribution --self-encoder build/macos/Evihcra.app/Contents/MacOS/Evihcra --self-size-mib 10`：先签名，再由自身编码，最后仅恢复 ZIP 中央目录的 Unix 权限字段，不改压缩数据或增加填充。Actions 对独立解包后的实际签名程序验证签名、运行、互通和语言。
 
 ## 结构
 

@@ -44,7 +44,13 @@
 !/LICENSE
 !/NOTICE
 !/README.md
+!/README_AR.md
 !/README_EN.md
+!/README_FR.md
+!/README_JA.md
+!/README_KO.md
+!/README_RU.md
+!/README_TR.md
 !/VERSION
 !/distribution/manifest.json
 !/platforms/android/app/build.gradle.kts

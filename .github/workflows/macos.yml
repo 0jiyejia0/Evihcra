@@ -23,12 +23,14 @@ jobs:
           build/test-env/bin/python tests/macos_gui_decode.py --fixtures build/macos/macos-gui-fixtures --sevenzip "$(command -v 7zz)"
       - name: Package
         run: |
-          build/test-env/bin/python tools/package_macos.py --app build/macos/Evihcra.app --output build/macos-distribution
+          build/test-env/bin/python tools/package_macos.py --app build/macos/Evihcra.app --output build/macos-distribution --self-encoder build/macos/Evihcra.app/Contents/MacOS/Evihcra --self-size-mib 10
       - name: Verify the signed packaged application
         run: |
           ditto -x -k build/macos-distribution/Evihcra-$(cat VERSION)-macos-universal.zip build/verified-package
           APP=build/verified-package/Evihcra-$(cat VERSION)-macos-universal/Evihcra.app
           EXE=$APP/Contents/MacOS/Evihcra
+          codesign --verify --deep --strict "$APP"
+          7zz t build/macos-distribution/Evihcra-$(cat VERSION)-macos-universal.zip
           build/test-env/bin/python tests/interop.py --exe "$EXE" --sevenzip "$(command -v 7zz)" --report build/macos-interop.json
           build/test-env/bin/python tests/regression_011.py --exe "$EXE" --report build/macos-boundary.json
           build/test-env/bin/python tests/localization.py --exe "$EXE" --report build/macos-localization.json

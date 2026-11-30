@@ -1,22 +1,30 @@
 """Package the native app and the exact common distribution allowlist on macOS."""
 import argparse
 import json
+import math
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
-from distribution import digest, digest_stream, safe_file, tree_files
+from distribution import digest, digest_stream, safe_file, self_archive, tree_files
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--app', required=True, type=Path)
     p.add_argument('--output', required=True, type=Path)
+    p.add_argument('--self-encoder', type=Path, help='Encode the ZIP using Evihcra, then restore Unix modes')
+    p.add_argument('--self-size-mib', type=float, default=10)
     args = p.parse_args()
     if sys.platform != 'darwin':
         p.error('Run on macOS with codesign and ditto')
+    if not math.isfinite(args.self_size_mib) or args.self_size_mib <= 0:
+        p.error('--self-size-mib must be a positive finite number')
+    encoder = args.self_encoder.resolve() if args.self_encoder else None
+    if encoder and not encoder.is_file():
+        p.error('--self-encoder must point to a built Evihcra CLI')
     root = Path(__file__).resolve().parents[1]
     manifest = json.loads((root / 'distribution/manifest.json').read_text(encoding='utf-8'))
     version = (root / 'VERSION').read_text(encoding='utf-8').strip()
@@ -57,11 +65,30 @@ def main():
     archive = args.output / (name + '.zip')
     # Python writes explicit UTF-8 filename flags and Unix executable modes.
     # Do not depend on ditto's legacy filename/AppleDouble conventions.
-    with zipfile.ZipFile(archive, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
-        for path in [stage, *sorted(stage.rglob('*'))]:
-            if path.is_symlink():
-                raise ValueError('Unexpected symlink in native application bundle')
-            bundle.write(path, path.relative_to(stage.parent).as_posix())
+    members = [stage, *sorted(stage.rglob('*'))]
+    if any(path.is_symlink() for path in members):
+        raise ValueError('Unexpected symlink in native application bundle')
+    self_result = None
+    if encoder:
+        self_result = self_archive(encoder, stage, archive, 'zip', round(args.self_size_mib * 1024 * 1024))
+        # Evihcra preserves file bytes and paths, not Unix permissions. Rewrite
+        # only the central directory with the real stage modes; compressed data
+        # remains untouched and no comment, filler or extra member is added.
+        size = archive.stat().st_size
+        modes = {path.relative_to(stage.parent).as_posix(): path.stat().st_mode for path in members}
+        with zipfile.ZipFile(archive, 'a') as bundle:
+            for item in bundle.infolist():
+                item.create_system = 3
+                item.external_attr = (modes[item.filename.rstrip('/')] & 0xffff) << 16
+                if item.is_dir():
+                    item.external_attr |= 0x10
+            bundle.comment = b''
+        if archive.stat().st_size != size:
+            raise ValueError('Permission restoration must not change archive size')
+    else:
+        with zipfile.ZipFile(archive, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
+            for path in members:
+                bundle.write(path, path.relative_to(stage.parent).as_posix())
     with zipfile.ZipFile(archive) as z:
         actual = {}
         for item in z.infolist():
@@ -79,7 +106,7 @@ def main():
     (args.output / 'packages.json').write_text(json.dumps({'target': 'macos-universal',
         'archive': archive.name, 'sha256': digest(archive), 'file_hashes': hashes,
         'signed_executable_sha256': hashes['Evihcra.app/Contents/MacOS/Evihcra'],
-        'verified': True}, ensure_ascii=False, indent=2), encoding='utf-8')
+        'self_archive': self_result, 'verified': True}, ensure_ascii=False, indent=2), encoding='utf-8')
     print(archive)
 
 

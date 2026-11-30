@@ -10,4 +10,4 @@
 - 新增 macOS AppKit 原生 `.app`、内置 CLI 和 Universal 构建工作流；新增 Android Compose Material 3 + JNI，共享同一核心，三 ABI APK，Android 7.0+。Android 使用私有缓存中转 SAF 文件，当前交付为调试签名测试 APK。
 - Android 原子提交改用 `renameat2(RENAME_NOREPLACE)`，适配应用沙盒禁止硬链接的系统策略，仍不覆盖已有产物。
 - 明确 33100% 是理论粗上界，不是当前模板的可达极限；增加极限流的分段解码和真实截断检测。未取得反馈原包与中间件，尚不能确认该反馈的根因。
-- README 增加 Star History 趋势图。鸿蒙按用户最新目标延后；RAR、全局最优目标分配及各平台完整人工验收继续保留边界。
+- README 增加 Star History 趋势图，补齐八语言文档并互链；完整发行包由 Evihcra 自身编码，Windows / Linux / macOS 约 10 MiB，Android 三架构完整包约 24 MiB，macOS 保留可执行权限与签名。鸿蒙按用户最新目标延后；RAR、全局最优目标分配及各平台完整人工验收继续保留边界。

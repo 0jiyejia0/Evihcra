@@ -22,6 +22,7 @@ def main():
     p.add_argument('--sevenzip', type=Path, required=True)
     p.add_argument('--report', type=Path, required=True)
     p.add_argument('--mac-interop', type=Path)
+    p.add_argument('--self-sized', action='store_true', help='Require ~10 MiB packages (~24 MiB for Android)')
     args = p.parse_args()
     root = Path(__file__).resolve().parents[1]
     version = (root / 'VERSION').read_text().strip()
@@ -37,6 +38,9 @@ def main():
         digest, name = line.split('  ', 1)
         archive = args.directory / name
         assert sha(archive.read_bytes()) == digest
+        if args.self_sized:
+            wanted = (24 if 'android-' in name else 10) * 1024 * 1024
+            assert abs(archive.stat().st_size - wanted) <= wanted * 0.01, (name, 'package size')
         test = subprocess.run([str(args.sevenzip), 't', '-bd', '-bb0', str(archive.resolve())], capture_output=True, timeout=60)
         assert test.returncode == 0, test.stdout.decode('utf-8', 'replace')
         members, modes = {}, {}
@@ -62,14 +66,26 @@ def main():
         for n in members:
             assert '..' not in PurePosixPath(n).parts and not n.startswith('/')
         content = {n[len(prefix)+1:]: b for n, b in members.items()}
+        target = prefix.removeprefix('Evihcra-' + version + '-')
+        if target == 'macos-universal':
+            binaries = {'Evihcra.app/Contents/' + n for n in (
+                'Info.plist', 'MacOS/Evihcra', 'Resources/AppIcon.icns',
+                'Resources/icon.png', 'Resources/contribution.jpg', '_CodeSignature/CodeResources')}
+        else:
+            binaries = {entry['destination'] for entry in manifest['user_package']['targets'][target]}
+        assert set(content) == set(common) | binaries | {'SHA256SUMS.txt'}, (name, 'exact package allowlist')
         for n, checksum in common.items():
             assert sha(content[n]) == checksum, (archive.name, n, 'common file differs')
         experiments = {n for n in content if n.startswith('实验文件/')}
         assert experiments == {'实验文件/' + n for n in ('notes.txt','sample.bin','table.csv','demo-300.zip')}
         assert not any(n in content for n in ('AGENTS.md', 'agent.md', 'PROGRESS.md'))
+        checksummed = set()
         for line in content['SHA256SUMS.txt'].decode('utf-8').splitlines():
             checksum, n = line.split('  ', 1)
+            assert n not in checksummed, 'duplicate checksum entry'
+            checksummed.add(n)
             assert sha(content[n]) == checksum, (archive.name, n)
+        assert checksummed == set(content) - {'SHA256SUMS.txt'}, 'checksum coverage'
         item = {'archive': archive.name, 'sha256': digest, 'files': len(content), 'common_allowlist': True,
                 'independent_7zip_test': True}
         if 'windows-' in archive.name:

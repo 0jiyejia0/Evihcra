@@ -1,4 +1,4 @@
-<p align="center"><b>简体中文</b> · <a href="README_EN.md">English</a></p>
+<p align="center"><b>简体中文</b> · <a href="README_JA.md">日本語</a> · <a href="README_KO.md">한국어</a> · <a href="README_EN.md">English</a> · <a href="README_FR.md">Français</a> · <a href="README_RU.md">Русский</a> · <a href="README_AR.md">العربية</a> · <a href="README_TR.md">Türkçe</a></p>
 
 <p align="center"><img src="docs/images/icon.png" width="112" height="112" alt="不压缩包图标" /></p>
 
@@ -8,8 +8,8 @@
 
 ## 📥 下载
 
-- GitHub Releases：[v0.1.0](https://github.com/Henglie/Evihcra/releases/tag/v0.1.0)
-- `0.1.1` 正在验收：Windows 单 EXE、Office 文档重编码、八语言及 macOS / Android 新入口。构建状态见 [Actions](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml)。
+- GitHub Releases：[v0.1.1](https://github.com/Henglie/Evihcra/releases/tag/v0.1.1)
+- Windows x64 / x86 / ARM64、Linux x64 CLI、macOS Universal、Android 测试包；完整包均由 Evihcra 自己编码，前五包约 **10 MiB**。Android 三架构 APK 本身超过 10 MiB，完整包约 **24 MiB**；附 `SHA256SUMS.txt`。构建状态见 [Actions](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml)。
 - 百度网盘下载：[https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000)
 - 夸克网盘下载：[https://pan.quark.cn/s/886145399d4d](https://pan.quark.cn/s/886145399d4d)
 

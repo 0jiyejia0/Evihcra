@@ -6,7 +6,7 @@
   "public_source": {
     "files": [
       ".clang-format", ".gitignore", "CMakeLists.txt", "CMakePresets.json", "VERSION",
-      "LICENSE", "NOTICE", "README.md", "README_EN.md", "CHANGELOG.md", "CONTRIBUTING.md", "介绍文章.md",
+      "LICENSE", "NOTICE", "README.md", "README_EN.md", "README_JA.md", "README_KO.md", "README_FR.md", "README_RU.md", "README_AR.md", "README_TR.md", "CHANGELOG.md", "CONTRIBUTING.md", "介绍文章.md",
       "distribution/manifest.json", "third_party/checksums.json",
       "实验文件/notes.txt", "实验文件/sample.bin", "实验文件/table.csv", "实验文件/demo-300.zip",
       "tools/build.ps1", "tools/generate_icon.py", "tools/capture_screenshots.py", "tools/distribution.py",
@@ -37,6 +37,12 @@
       {"source": "实验文件/demo-300.zip", "destination": "实验文件/demo-300.zip"},
       {"source": "README.md", "destination": "README.md"},
       {"source": "README_EN.md", "destination": "README_EN.md"},
+      {"source": "README_JA.md", "destination": "README_JA.md"},
+      {"source": "README_KO.md", "destination": "README_KO.md"},
+      {"source": "README_FR.md", "destination": "README_FR.md"},
+      {"source": "README_RU.md", "destination": "README_RU.md"},
+      {"source": "README_AR.md", "destination": "README_AR.md"},
+      {"source": "README_TR.md", "destination": "README_TR.md"},
       {"source": "CHANGELOG.md", "destination": "CHANGELOG.md"},
       {"source": "CONTRIBUTING.md", "destination": "CONTRIBUTING.md"},
       {"source": "distribution/manifest.json", "destination": "distribution/manifest.json"},
