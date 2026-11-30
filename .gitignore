@@ -57,6 +57,8 @@
 !/tests/gui_smoke.py
 !/tests/interop.py
 !/tests/localization.py
+!/tests/macos_gui_decode.py
+!/tests/macos_gui_tests.mm
 !/tests/package_check.py
 !/tests/regression_011.py
 !/tests/streaming_limits.py

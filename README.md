@@ -178,6 +178,7 @@ macOS 使用 AppKit 原生 `.app`，Intel / Apple Silicon 共用 Universal 包�
 ## 🌈 Community
 
 - [Linux.Do](https://linux.do) — 本项目非常认可 LinuxDo 社区！
+- 感谢 [@mitian233](https://github.com/mitian233) 的原生 macOS 界面贡献；[@xinaovo](https://github.com/xinaovo) 提供的 Linux GUI / AppImage 原型正在 [Issue #2](https://github.com/Henglie/Evihcra/issues/2) 独立跟进。
 
 ## ⭐ Star 趋势
 

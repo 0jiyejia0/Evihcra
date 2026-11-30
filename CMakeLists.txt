@@ -95,7 +95,17 @@ if(APPLE AND EVIHCRA_GUI)
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/macos/Info.plist.in"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
-  set_source_files_properties(src/windows/assets/icon.png src/windows/assets/contribution.jpg
-    PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-  target_sources(Evihcra PRIVATE src/windows/assets/icon.png src/windows/assets/contribution.jpg)
+  configure_file(src/macos/Evihcra.icns generated/AppIcon.icns COPYONLY)
+  set(macos_resources "${CMAKE_CURRENT_BINARY_DIR}/generated/AppIcon.icns"
+    src/windows/assets/icon.png src/windows/assets/contribution.jpg)
+  set_source_files_properties(${macos_resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  target_sources(Evihcra PRIVATE ${macos_resources})
+  if(BUILD_TESTING)
+    add_executable(evihcra_macos_gui_tests tests/macos_gui_tests.mm)
+    target_compile_options(evihcra_macos_gui_tests PRIVATE -fobjc-arc)
+    target_link_libraries(evihcra_macos_gui_tests PRIVATE evihcra_cli "-framework Cocoa")
+    add_test(NAME macos_gui COMMAND evihcra_macos_gui_tests
+      "${CMAKE_CURRENT_BINARY_DIR}/macos-gui-fixtures")
+    set_tests_properties(macos_gui PROPERTIES TIMEOUT 90)
+  endif()
 endif()

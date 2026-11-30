@@ -53,6 +53,12 @@ std::string text(const std::string &key, const std::string &language) {
     static const std::map<std::string, Pair> strings = {
         {"app", {"不压缩包 Evihcra", "Evihcra"}},
         {"settings", {"设置", "Settings"}},
+        {"quit", {"退出", "Quit"}},
+        {"edit", {"编辑", "Edit"}},
+        {"cut", {"剪切", "Cut"}},
+        {"copy", {"复制", "Copy"}},
+        {"paste", {"粘贴", "Paste"}},
+        {"select_all", {"全选", "Select All"}},
         {"language", {"语言", "Language"}},
         {"remove_short", {"移除", "Remove"}},
         {"archive_options", {"归档选项", "Archive options"}},

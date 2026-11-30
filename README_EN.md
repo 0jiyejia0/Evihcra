@@ -162,6 +162,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full record.
 ## 🌈 Community
 
 - [Linux.Do](https://linux.do) — this project thinks highly of the LinuxDo community!
+- Thanks to [@mitian233](https://github.com/mitian233) for the native macOS interface contribution. [@xinaovo](https://github.com/xinaovo)'s Linux GUI / AppImage prototype is tracked separately in [issue #2](https://github.com/Henglie/Evihcra/issues/2).
 
 ## ⭐ Star history
 

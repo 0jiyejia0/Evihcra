@@ -538,7 +538,7 @@ void make_zip(AtomicOutput &output, const Plan &p, const Options &o, const Contr
             }
             Control progress{control.cancelled, [&](std::uint64_t read, std::uint64_t) {
                                  if (control.progress)
-                                     control.progress(add64(done, read), p.source_size);
+                                     control.progress(add64(done, read), p.stream_size);
                              }};
             sums = m.size ? stream_deflate(*source, m.size, p.streams[i], *target, progress)
                           : stream_copy(*source, 0, *target, progress);
@@ -558,7 +558,7 @@ void make_zip(AtomicOutput &output, const Plan &p, const Options &o, const Contr
         }
         done = add64(done, m.size);
         if (control.progress)
-            control.progress(done, p.source_size);
+            control.progress(done, p.stream_size);
     }
     auto layout = zip_layout(p, o);
     if (output.position() != layout.central_start)

@@ -20,6 +20,7 @@ jobs:
           brew install sevenzip
           python3 -m venv build/test-env
           build/test-env/bin/pip install python-docx
+          build/test-env/bin/python tests/macos_gui_decode.py --fixtures build/macos/macos-gui-fixtures --sevenzip "$(command -v 7zz)"
       - name: Package
         run: |
           build/test-env/bin/python tools/package_macos.py --app build/macos/Evihcra.app --output build/macos-distribution
@@ -45,3 +46,4 @@ jobs:
             build/macos-interop.json
             build/macos-boundary.json
             build/macos-localization.json
+            build/macos/macos-gui-fixtures/gui-report.json

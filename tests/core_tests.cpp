@@ -97,6 +97,38 @@ int main() {
               "Cancellation removes partially written archive");
         for (const auto &item : fs::directory_iterator(directory))
             check(item.path() == source, "Cancellation leaves no temporary output");
+        // A document's ratio denominator is the original ZIP file size, whereas
+        // progress must count the decoded part bytes actually being processed.
+        auto parts = directory / "parts";
+        fs::create_directories(parts / "_rels");
+        fs::create_directories(parts / "word");
+        for (auto name : {"[Content_Types].xml", "_rels/.rels", "word/document.xml"}) {
+            std::ofstream file(parts / name, std::ios::binary);
+            file << std::string(16385, 'x');
+        }
+        Options document;
+        document.inputs = {parts / "[Content_Types].xml", parts / "_rels", parts / "word"};
+        document.output = directory / "source.docx";
+        document.pure = true;
+        create_archive(document);
+        document.inputs = {document.output};
+        document.output = directory / "repacked.docx";
+        document.format = "docx";
+        std::uint64_t last_done = 0, last_total = 0;
+        unsigned callbacks = 0;
+        Control progress{nullptr, [&](std::uint64_t done, std::uint64_t total) {
+                             check(done <= total && done >= last_done,
+                                   "Office progress is bounded and monotonic");
+                             check(!callbacks || total == last_total,
+                                   "Office progress has a stable denominator");
+                             last_done = done;
+                             last_total = total;
+                             ++callbacks;
+                         }};
+        auto doc_plan = create_archive(document, progress);
+        check(doc_plan.source_size != doc_plan.stream_size && callbacks &&
+                  last_done == doc_plan.stream_size && last_total == doc_plan.stream_size,
+              "Office progress finishes at decoded part bytes, not document file bytes");
         check(json_escape("a\n\"\\") == "a\\u000a\\\"\\\\", "JSON escaping");
         std::cout << "Core invariants passed\n";
         return 0;
