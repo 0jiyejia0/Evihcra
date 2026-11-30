@@ -55,7 +55,13 @@ def main():
     (stage / 'SHA256SUMS.txt').write_text(''.join(f'{v}  {k}\n' for k, v in sorted(hashes.items())), encoding='utf-8')
     hashes['SHA256SUMS.txt'] = digest(stage / 'SHA256SUMS.txt')
     archive = args.output / (name + '.zip')
-    subprocess.run(['ditto', '-c', '-k', '--norsrc', '--keepParent', str(stage), str(archive)], check=True)
+    # Python writes explicit UTF-8 filename flags and Unix executable modes.
+    # Do not depend on ditto's legacy filename/AppleDouble conventions.
+    with zipfile.ZipFile(archive, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as bundle:
+        for path in [stage, *sorted(stage.rglob('*'))]:
+            if path.is_symlink():
+                raise ValueError('Unexpected symlink in native application bundle')
+            bundle.write(path, path.relative_to(stage.parent).as_posix())
     with zipfile.ZipFile(archive) as z:
         actual = {}
         for item in z.infolist():
@@ -63,7 +69,10 @@ def main():
                 continue
             with z.open(item) as data:
                 actual[item.filename] = digest_stream(data)
-        assert actual == {name + '/' + k: v for k, v in hashes.items()}
+        expected = {name + '/' + k: v for k, v in hashes.items()}
+        assert actual == expected, {'missing': sorted(expected.keys() - actual.keys()),
+                                    'unexpected': sorted(actual.keys() - expected.keys()),
+                                    'changed': [k for k in actual.keys() & expected.keys() if actual[k] != expected[k]]}
         binary = z.getinfo(name + '/Evihcra.app/Contents/MacOS/Evihcra')
         assert (binary.external_attr >> 16) & 0o111, 'Executable mode missing'
     (args.output / 'SHA256SUMS-macos.txt').write_text(digest(archive) + '  ' + archive.name + '\n', encoding='utf-8')

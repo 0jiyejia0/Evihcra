@@ -15,3 +15,14 @@ b7cbbfb717f0c38521192d7954a2eb6b7ada5a10a44f72dadbae6655e7300023
 
 7-Zip is used only as an independent development-time test decoder.
 No 7-Zip or UnRAR source code or executable is linked into the application.
+
+Android application only:
+AndroidX / Jetpack Compose and Material 3, including androidx.graphics.path.
+Copyright The Android Open Source Project and respective AndroidX contributors.
+Source: https://android.googlesource.com/platform/frameworks/support/
+Kotlin standard library and kotlinx.coroutines.
+Copyright JetBrains s.r.o. and respective contributors.
+Sources: https://github.com/JetBrains/kotlin and
+https://github.com/Kotlin/kotlinx.coroutines
+These dependencies use Apache-2.0; see LICENSE. Versions are pinned in
+platforms/android/build.gradle.kts and platforms/android/app/build.gradle.kts.

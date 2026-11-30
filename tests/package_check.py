@@ -97,7 +97,9 @@ def main():
         elif 'android' in archive.name:
             with zipfile.ZipFile(io.BytesIO(content['Evihcra-android-test.apk'])) as apk:
                 libs = {n for n in apk.namelist() if n.startswith('lib/') and n.endswith('.so')}
-                assert libs == {'lib/' + abi + '/libevihcra_android.so' for abi in ('arm64-v8a','armeabi-v7a','x86_64')}
+                assert libs == {'lib/' + abi + '/' + library
+                                for abi in ('arm64-v8a','armeabi-v7a','x86_64')
+                                for library in ('libevihcra_android.so', 'libandroidx.graphics.path.so')}, sorted(libs)
                 for n in experiments:
                     assert apk.read('assets/' + n.split('/', 1)[1]) == content[n]
             item['apk_abis'] = ['arm64-v8a','armeabi-v7a','x86_64']
