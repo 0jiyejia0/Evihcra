@@ -14,7 +14,7 @@ Windows：安装 Visual Studio C++ 工具与 Windows SDK。构建脚本通过 vs
 ./tools/build.ps1 -Arch arm64
 ```
 
-产物为 `build/windows-<arch>-release/Evihcra.exe` 和 `evihcra-cli.exe`。ARM64 是交叉构建，脚本不会在 x64 主机执行 ARM64 测试程序。首次更换编译器、控制台编码或损坏的 CMake 缓存时加 `-Fresh`。
+产物为 `build/windows-<arch>-release/Evihcra.exe`，GUI / CLI 同一程序。ARM64 是交叉构建，脚本不会在 x64 主机执行 ARM64 测试程序。首次更换编译器、控制台编码或损坏的 CMake 缓存时加 `-Fresh`。仅在显式 `-DEVIHCRA_GUI=OFF` 时可单独构建控制台入口 `evihcra-cli.exe`。
 
 使用开发者终端也可运行 `cmake --preset windows-release`、`cmake --build build/windows-x64-release`。x86 / ARM64 preset 需要先载入对应架构环境。
 
@@ -27,16 +27,40 @@ ctest --test-dir build/native-release --output-on-failure
 ./build/native-release/evihcra-cli --help
 ```
 
-核心只依赖 C++17 标准库与内置加密源码；安全随机数由系统 API 提供。Linux 原生 GUI、macOS / Android / HarmonyOS 原生壳尚未实现。
+核心只依赖 C++17 标准库与内置加密源码；安全随机数由系统 API 提供。Linux 原生 GUI 未实现；HarmonyOS 延后。
+
+macOS（需 macOS + Xcode Command Line Tools）：
+
+```sh
+cmake -S . -B build/macos -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DEVIHCRA_CLI=OFF
+cmake --build build/macos --parallel 3
+ctest --test-dir build/macos --output-on-failure
+open build/macos/Evihcra.app
+build/macos/Evihcra.app/Contents/MacOS/Evihcra --help
+```
+
+`.github/workflows/macos.yml` 在 macOS runner 构建 Universal 原生 AppKit 包，并执行核心、独立解码和 GUI 启动检查；产物为 Actions artifact，不自动发布 Release。adhoc 签名不等于 Developer ID 签名或 Apple 公证。
+
+Android：使用 Android Studio JBR 21、Gradle 8.13、AGP 8.11.1、Kotlin 2.1.20、SDK 36、NDK 30.0.14904198、CMake 3.22.1。工程 `platforms/android/` 直接引用根 CMake，共享核心无副本。API 24 起支持 32 位 ABI 的 64 位文件偏移接口，最低 Android 7.0。`ANDROID_HOME` 可指定 SDK；Windows 脚本可复用本机 Gradle 8.13 wrapper 缓存。
+
+```powershell
+./tools/build-android.ps1 -Config Debug
+./tools/build-android.ps1 -Config Release
+./tools/build-android.ps1 -Task connectedDebugAndroidTest
+```
+
+Debug APK 含 arm64-v8a / armeabi-v7a / x86_64；Release 默认未签名，需要发布方配置正式签名。应用不申请联网或全盘存储权限；通过 SAF 选择输入/输出，流式复制输入到私有缓存后交核心处理。JNI 与原生文件操作检查不代替真机 SAF、生命周期、RTL 和视觉人工验收。
 
 ## 测试
 
 核心检查由 CTest 执行。格式互通脚本用 Python 标准库和独立 7-Zip 解码器，覆盖实际 CLI；脚本只在新建临时目录内生成和解压测试数据。
 
 ```powershell
-py -3.11 tests/interop.py --exe build/windows-x64-release/evihcra-cli.exe --sevenzip "C:/Program Files/7-Zip/7z.exe" --report evidence/interop-x64.json
+py -3.11 tests/interop.py --exe build/windows-x64-release/Evihcra.exe --sevenzip "C:/Program Files/7-Zip/7z.exe" --report evidence/interop-x64.json
 py -3.11 tests/gui_smoke.py --exe build/windows-x64-release/Evihcra.exe --evidence evidence/ui-compact
-py -3.11 tests/streaming_limits.py --exe build/windows-x64-release/evihcra-cli.exe --sevenzip "C:/Program Files/7-Zip/7z.exe" --large --report evidence/streaming/large-x64.json
+py -3.11 tests/streaming_limits.py --exe build/windows-x64-release/Evihcra.exe --sevenzip "C:/Program Files/7-Zip/7z.exe" --large --report evidence/streaming/large-x64.json
+py -3.11 tests/regression_011.py --exe build/windows-x64-release/Evihcra.exe --report evidence/0.1.1-boundary.json --office
+py -3.11 tests/localization.py --exe build/windows-x64-release/Evihcra.exe --report evidence/0.1.1-localization.json
 ```
 
 GUI 自动化另需 pywin32、Pillow 与独立 7-Zip（验证 GUI 生成的 AES ZIP）。它只操作本次创建的进程，并恢复运行前的语言、主题和强调色设置。覆盖列表、条件控件、预估后加密生成、设置菜单结构、焦点循环、取消恢复和短窗口布局。菜单的实际鼠标点击、辅助技术、多显示器 DPI 与人工观感仍须人工验收。
@@ -77,10 +101,10 @@ py -3.11 tools/distribution.py --write-gitignore
 py -3.11 tools/distribution.py --source-output .cache/public-source-review --report evidence/source-export.json
 
 # 构建各目标后，生成本地完整包；输出目录必须不存在
-py -3.11 tools/distribution.py --package-output dist/0.1.0 --report evidence/package-export.json
+py -3.11 tools/distribution.py --package-output dist/0.1.1 --report evidence/package-export.json
 
 # 用 Evihcra 自己把每个完整包编码到约 10 MiB
-py -3.11 tools/distribution.py --package-output dist/0.1.0-self --self-encoder build/windows-x64-release/evihcra-cli.exe --self-size-mib 10 --report evidence/self-package-export.json
+py -3.11 tools/distribution.py --package-output dist/0.1.1-self --self-encoder build/windows-x64-release/Evihcra.exe --self-size-mib 10 --report evidence/self-package-export.json
 ```
 
 `.gitignore` 由清单生成，采用默认忽略、逐项放行；不能用它代替对已跟踪 Git 历史的审查。正式源码上传前，必须从白名单导出的独立源码树构建，确保不依赖内部目录。内部 `发布清单.md` 记录授权和发行状态，不进入公开源码。完整包使用各自的程序架构，Windows 为 ZIP，Linux CLI 为 tar.xz 并保留可执行权限。生成后逐成员校验路径、大小及 SHA-256，再做独立解包与入口验证；本地打包不等于已上传发行。
@@ -90,10 +114,11 @@ py -3.11 tools/distribution.py --package-output dist/0.1.0-self --self-encoder b
 ## 结构
 
 - `include/evihcra/core.hpp`：共享模型、规划、取消和创建入口；可选任务限制默认 0。
-- `src/core/`：64 KiB 数据缓冲、流式 DEFLATE / LZMA2、增量校验、容器/ZIP64、加密与双语文案。
+- `src/core/`：64 KiB 数据缓冲、流式 DEFLATE / LZMA2、增量校验、容器/ZIP64、OPC ZIP 输入、加密与八语言文案。
 - `src/cli/`：无交互 JSON、密码输入、退出码与取消。
 - `src/windows/`：Win32 原生列表/输入、紧凑布局、后台任务；`native_theme` 用 GDI+ 绘制按钮、勾选框、下拉框、列表表头、分组和菜单。
 - `src/windows/about.cpp`：单页面关于窗口、复制信息、内置投喂图片；`assets/contribution.jpg` 是构建资源，运行时从 EXE 读取。
+- `src/macos/`：AppKit 原生入口、后台任务和内置 CLI；`src/android/`：JNI 适配；`platforms/android/`：Compose M3、SAF 与构建配置。
 - `third_party/`：内置依赖、原始许可与文件校验表。
 - `实验文件/`：只提供文章演示的 `notes.txt`、`sample.bin`、`table.csv` 和 `demo-300.zip`；完整包根目录的 `SHA256SUMS.txt` 包含这四个文件的校验值。完整实验工程及验证集不随包。
 

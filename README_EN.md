@@ -87,7 +87,7 @@ Settings contains language, light/dark/system theme and accent color. `Ctrl+A` s
 
 ## 🛠️ Run and build
 
-The native Windows application needs no Python, Qt, WebView, 7-Zip or external encryption DLL at runtime. GUI and CLI are separate executables with a statically linked runtime.
+The native Windows application needs no Python, Qt, WebView, 7-Zip or external encryption DLL at runtime. **GUI and CLI share one statically linked `Evihcra.exe`**: launch without commands for the GUI, or pass a command for the CLI.
 
 To build, install Visual Studio C++ tools, the Windows SDK, CMake and Ninja:
 
@@ -95,21 +95,24 @@ To build, install Visual Studio C++ tools, the Windows SDK, CMake and Ninja:
 ./tools/build.ps1 -Arch x64
 ```
 
-Run `build/windows-x64-release/Evihcra.exe` or `evihcra-cli.exe`. Use `-Arch x86` or `-Arch arm64` for other Windows architectures. Linux supports the CLI. See [CONTRIBUTING.md](CONTRIBUTING.md) for build and validation details.
+Run `build/windows-x64-release/Evihcra.exe`. Use `-Arch x86` or `-Arch arm64` for other Windows architectures. Linux supports the CLI. macOS has a native AppKit Universal application, with its CLI at `Evihcra.app/Contents/MacOS/Evihcra`; build status is available in [Actions](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml). Android uses native Compose Material 3 and the shared C++ core (Android 7.0+, arm64-v8a / armeabi-v7a / x86_64). SAF inputs are streamed into private app cache before processing, so reserve space for both inputs and output. The current APK is a debug-signed test build; physical-device and release-signing acceptance remain open. HarmonyOS is deferred. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## ⌨️ CLI
 
 Run these commands from the application directory:
 
 ```powershell
-.\evihcra-cli.exe plan "documents" -o "documents.zip" --target 300 --json
-.\evihcra-cli.exe create "documents" -o "documents.zip" --target 300
-.\evihcra-cli.exe create "data.bin" -o "data.gz" --target 300 --tolerance 0.1
-.\evihcra-cli.exe create "documents" -o "documents.7z" --encryption aes256 --ask-password
-.\evihcra-cli.exe create "data.bin" -o "maximum.zip" --maximize
+.\Evihcra.exe plan "documents" -o "documents.zip" --target 300 --json
+.\Evihcra.exe create "documents" -o "documents.zip" --target 300
+.\Evihcra.exe create "data.bin" -o "data.gz" --target 300 --tolerance 0.1
+.\Evihcra.exe create "documents" -o "documents.7z" --encryption aes256 --ask-password
+.\Evihcra.exe create "data.bin" -o "maximum.zip" --maximize
+.\Evihcra.exe create "original.docx" -o "larger.docx" --target 300
 ```
 
-`formats` reports supported capabilities; `--lang en` selects English messages; `--json` produces machine-readable output. Passwords use `--ask-password` or `--password-stdin`, never a plaintext command-line password argument. See `--help` for all options.
+`formats` reports supported capabilities; `--lang zh|ja|ko|en|fr|ru|ar|tr` selects Chinese, Japanese, Korean, English, French, Russian, Arabic or Turkish. The GUI supports the same eight languages, with Arabic RTL. `--json` keeps machine field names stable. Passwords use `--ask-password` or `--password-stdin`, never a plaintext command-line password argument. See `--help` for all options. In interactive `cmd.exe`, use `start /wait "" Evihcra.exe ...` when waiting for a GUI-subsystem executable; scripts and pipes can invoke it directly.
+
+Office mode reencodes the internal ZIP of one existing `.docx`, `.xlsx` or `.pptx`, preserving every part's bytes and paths. The ratio denominator is the input document file size. Actual Word, Excel and PowerPoint 16.0 read-only opens passed; WPS has not been tested. Digitally signed OPC packages and ZIP-encrypted documents are currently rejected.
 
 Exit codes: `0` success, `2` invalid arguments or constraints, `3` runtime error, `130` cancelled.
 
@@ -121,7 +124,8 @@ Exit codes: `0` success, `2` invalid arguments or constraints, `3` runtime error
 - Real checks include an input larger than 4 GiB producing a roughly 7.5 GiB ZIP64 with independent extraction, and a ZIP64 containing 65,536 members. Payload memory stays bounded; names and directory metadata still grow with entry count.
 - Maximization applies to the current template and any explicitly selected task limits, with no claim of a global mathematical optimum. Multi-file ratio planning does not guarantee the globally nearest result.
 - File bytes, paths and empty directories are preserved; original timestamps, ACLs and other filesystem metadata are not fully retained.
-- Windows x64/x86 and the Linux x64 CLI have runtime checks. GUI validation is primarily on Windows x64. ARM64 is cross-compiled and untested on target hardware; other native GUIs remain unfinished.
+- **33100% is a coarse DEFLATE theoretical bound, not an implemented maximum.** The current template approaches 17525% before container overhead. Extreme streams pass independent decoding in 1/7/97/65536-byte input chunks, and deliberately truncated streams fail completion checks. Middleware must drain unconsumed input and verify EOF, checksums and file length. The reported original archive/middleware is unavailable, so its root cause is unconfirmed.
+- Windows x64/x86 have runtime checks; GUI validation is primarily on x64. Windows ARM64 is cross-compiled and untested on target hardware. Android JNI output/Unicode checks pass on an Android 13 x86_64 emulator, with ARM hardware acceptance pending. macOS remote build/runtime/package evidence is in Actions; a Linux native GUI is not implemented.
 
 ## 💖 Privacy and support
 
@@ -134,6 +138,13 @@ If this slightly ridiculous experiment made you smile, you can buy the author a 
 The complete package includes [`实验文件/`](实验文件/) (experiment files): the three originals from the article, `notes.txt`, `sample.bin` and `table.csv`, plus the actual [`demo-300.zip`](实验文件/demo-300.zip). The originals total 208,484 bytes; the ZIP is 625,491 bytes. Extract and compare them, or drop the originals into Evihcra to reproduce the example.
 
 ## 📝 Changes
+
+### 0.1.1
+
+- Integrated GUI/CLI executable, mixed Huffman books and cross-file residual allocation.
+- Streaming Office ZIP document reencoding; eight UI/CLI languages and Arabic RTL.
+- Native macOS AppKit and Android Compose entry points; extreme-stream, truncation and actual Office-open checks.
+- The original demo is retained. With 0.1.1, the same 208,484-byte input can produce 625,452 bytes: exactly 300%.
 
 ### 0.1.0
 
@@ -149,6 +160,10 @@ See [CHANGELOG.md](CHANGELOG.md) for the full record.
 ## 🌈 Community
 
 - [Linux.Do](https://linux.do) — this project thinks highly of the LinuxDo community!
+
+## ⭐ Star history
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Henglie/Evihcra&type=Date)](https://www.star-history.com/#Henglie/Evihcra&Date)
 
 ## 📚 Documentation and license
 

@@ -9,10 +9,11 @@
 ## 📥 下载
 
 - GitHub Releases：[v0.1.0](https://github.com/Henglie/Evihcra/releases/tag/v0.1.0)
+- `0.1.1` 正在验收：Windows 单 EXE、Office 文档重编码、八语言及 macOS / Android 新入口。构建状态见 [Actions](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml)。
 - 百度网盘下载：[https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000)
 - 夸克网盘下载：[https://pan.quark.cn/s/886145399d4d](https://pan.quark.cn/s/886145399d4d)
 
-<p align="center"><img src="docs/images/main-dark.png" width="96%" alt="不压缩包深色界面：三个文件以目标 300% 生成 ZIP，实际比例 300.019%" /></p>
+<p align="center"><img src="docs/images/main-dark.png" width="96%" alt="不压缩包深色界面：三个文件以目标 300% 生成 ZIP" /></p>
 
 ## ✨ 它能做什么
 
@@ -23,6 +24,8 @@
 - 创建 ZIP、7z、gzip、zlib、XZ，以及目录用的 TAR 组合格式。
 - 使用 ZIP AES-256、ZipCrypto 或 7z AES-256 保护内容。
 - CLI 提供预估、生成、JSON 输出和严格误差容限，便于脚本与 AI 调用。
+- docx / xlsx / pptx 可以重编码内部 ZIP，保留文档部件内容，继续以原文档格式打开。
+- 界面和 CLI 支持中、日、韩、英、法、俄、阿、土八语言；阿拉伯语提供 RTL 布局。
 
 可以拿来研究编码开销、构造归档测试样本、做哈夫曼编码实验，也可以只是拖几个文件进去，看看它到底能膨胀成什么样。
 
@@ -47,7 +50,7 @@
 
 `300%` 就是压成大约三倍大。没写反，数字越大，反向压缩效果越明显。最终大小包括容器目录、校验和加密等必要开销；空文件夹不增加分母。所有原始文件均为空时，比例显示为“不适用”。
 
-上图来自实际生成：三个演示文件合计 **208,484 字节**，目标 `300%`，得到 **625,491 字节**的 ZIP，实际比例 **300.019%**。解压后逐文件内容一致。
+随包保留的 0.1.0 演示：三个文件合计 **208,484 字节**，目标 `300%`，得到 **625,491 字节**的 ZIP，实际比例 **300.019%**。0.1.1 改进码表组合与多文件误差分配，同样输入可得到 **625,452 字节，正好 300%**。两份产物解压内容一致。
 
 ![三个演示原文件与 demo-300.zip 的归档属性](docs/images/demo-result.png)
 
@@ -64,11 +67,13 @@
 | gzip / zlib | 单文件 | DEFLATE | 无 |
 | XZ | 单文件 | LZMA2 | 无 |
 | tar.gz / tar.zlib / tar.xz | 多文件、目录 | TAR + 对应编码 | 无 |
+| docx / xlsx / pptx | 一个已有的对应 Office 文档 | 内部 ZIP 成员重编码，不再套一层 ZIP | 无 |
 
 - 中文文件名受支持。gzip、zlib、XZ 的目录输入请选择对应 TAR 组合。
 - ZIP 密码目前限可打印 ASCII，避免不同解压器的密码编码差异。**中文密码请选择 7z AES-256**。
 - ZipCrypto 是弱旧式兼容保护；7z 当前加密文件数据，文件名仍可见。只有空条目的 7z 不能开启数据加密。
 - RAR 仍在独立开源研究中，当前没有 RAR 创建能力，也不调用外部 WinRAR。
+- Office 模式保留 XML、媒体、关系等所有部件的原始字节，比例分母是输入文档文件大小。本机 Word / Excel / PowerPoint 16.0 实际打开通过；WPS 待实机验收。带数字签名或 ZIP 加密的文档不在当前重编码范围。
 
 ## 🖼️ 界面预览
 
@@ -89,7 +94,7 @@
 
 ## 🛠️ 运行与构建
 
-Windows 使用原生 C++ 程序，运行不需要 Python、Qt、WebView、7-Zip 或外部加密 DLL。GUI 与 CLI 是两个独立入口，均静态链接运行库。
+Windows 使用原生 C++ 程序，运行不需要 Python、Qt、WebView、7-Zip 或外部加密 DLL。**GUI 与 CLI 内置在同一个 `Evihcra.exe`**，静态链接运行库：双击打开界面，带命令参数走 CLI。
 
 源码构建需要 Visual Studio C++ 工具链、Windows SDK、CMake 与 Ninja：
 
@@ -99,10 +104,11 @@ Windows 使用原生 C++ 程序，运行不需要 Python、Qt、WebView、7-Zip 
 
 产物：
 
-- 图形界面：`build/windows-x64-release/Evihcra.exe`
-- 命令行：`build/windows-x64-release/evihcra-cli.exe`
+- 图形界面和命令行：`build/windows-x64-release/Evihcra.exe`
 
 `-Arch x86`、`-Arch arm64` 构建其他 Windows 架构。Linux 可构建 CLI。具体步骤和验证方法见 [开发说明](CONTRIBUTING.md)。
+
+macOS 使用 AppKit 原生 `.app`，Intel / Apple Silicon 共用 Universal 包，CLI 在 `Evihcra.app/Contents/MacOS/Evihcra`。Android 使用 Compose Material 3 + 同一 C++ 核心，支持 Android 7.0+、arm64-v8a / armeabi-v7a / x86_64；通过系统文件选择器导入和保存，源文件会流式复制到应用私有缓存后处理，需预留缓存及输出空间。当前 APK 为调试签名测试包，真机与正式签名待验收。鸿蒙按本版调整后的目标延后。
 
 ## ⌨️ 命令行
 
@@ -110,22 +116,25 @@ Windows 使用原生 C++ 程序，运行不需要 Python、Qt、WebView、7-Zip 
 
 ```powershell
 # 只预估，不创建文件
-.\evihcra-cli.exe plan "资料" -o "资料.zip" --target 300 --json
+.\Evihcra.exe plan "资料" -o "资料.zip" --target 300 --json
 
 # 生成归档
-.\evihcra-cli.exe create "资料" -o "资料.zip" --target 300
+.\Evihcra.exe create "资料" -o "资料.zip" --target 300
 
 # 比例误差最多 0.1 个百分点
-.\evihcra-cli.exe create "data.bin" -o "data.gz" --target 300 --tolerance 0.1
+.\Evihcra.exe create "data.bin" -o "data.gz" --target 300 --tolerance 0.1
 
 # 7z 加密，密码交互输入
-.\evihcra-cli.exe create "资料" -o "资料.7z" --encryption aes256 --ask-password
+.\Evihcra.exe create "资料" -o "资料.7z" --encryption aes256 --ask-password
 
 # 在当前编码模板内最大化
-.\evihcra-cli.exe create "data.bin" -o "maximum.zip" --maximize
+.\Evihcra.exe create "data.bin" -o "maximum.zip" --maximize
+
+# 重编码 Office 文档，输出仍是可直接打开的 DOCX
+.\Evihcra.exe create "原文.docx" -o "放大.docx" --target 300
 ```
 
-`formats` 返回支持范围；`--lang en` 切换输出语言；`--json` 返回机器可读结果。密码通过 `--ask-password` 或 `--password-stdin` 输入，没有命令行明文密码参数。`--help` 可查看全部选项。
+`formats` 返回支持范围；`--lang zh|ja|ko|en|fr|ru|ar|tr` 切换输出语言；`--json` 返回机器可读结果，字段名不翻译。密码通过 `--ask-password` 或 `--password-stdin` 输入，没有命令行明文密码参数。`--help` 可查看全部选项。`cmd.exe` 交互使用 GUI 子系统程序时，需等待命令结束可写 `start /wait "" Evihcra.exe ...`；脚本和管道可直接调用。
 
 退出码：`0` 成功，`2` 参数或约束失败，`3` 运行错误，`130` 取消。
 
@@ -142,8 +151,9 @@ Windows 使用原生 C++ 程序，运行不需要 Python、Qt、WebView、7-Zip 
 ## 📋 当前边界
 
 - “最大化”只针对当前编码模板；若主动设置了任务限制则同时服从该限制，未宣称数学全局最优。多文件比例规划也不保证全局最近解。
+- **33100% 是旧数学说明中的 DEFLATE 粗上界，不是本程序可选的已实现极限。** 当前模板渐近上限约 17525%，容器开销另计。0.1.1 极限流已通过 1 / 7 / 97 / 65536 字节分段独立解码；实际删去尾部字节时均识别为未完成。中间件仍须循环处理未消费的输入，并检查流结束、校验和、实际文件长度；本程序不能恢复传输中丢失的字节。反馈中的原包和中间件信息尚未取得，故障根因未确认。
 - 文件字节、路径和空目录是保真目标；当前不完整保留原时间戳、ACL 等文件系统元数据。
-- Windows x64 / x86 与 Linux x64 CLI 已做运行验证；Windows GUI 主要在 x64 验证。ARM64 已交叉构建，尚未做目标设备验收；其他平台原生 GUI 尚未完成。
+- Windows x64 / x86 已做运行验证；Windows GUI 主要在 x64 验证。ARM64 已交叉构建，尚未做目标设备验收。Android x86_64 在 Android 13 模拟器通过 JNI 编码、独立解码和 Unicode 检查；ARM 架构未做真机验收。macOS 的远端构建、运行与打包结果见 Actions；Linux 原生 GUI 尚未实现。
 
 ## 💖 隐私与投喂
 
@@ -152,6 +162,12 @@ Windows 使用原生 C++ 程序，运行不需要 Python、Qt、WebView、7-Zip 
 喜欢这个有点离谱的实验，可以在 **“关于 → 投喂…”** 里给作者加个餐。完全自愿，不影响任何功能。二维码已嵌入 EXE，单独复制程序、离线打开也能显示。
 
 ## 📝 更新日志
+
+### 0.1.1
+
+- GUI / CLI 合为单 EXE；混合码表与多文件误差回收，演示目标可精确到 300%。
+- Office ZIP 文档流式重编码；八语言和阿拉伯语 RTL。
+- 增加 macOS AppKit 与 Android Compose 原生入口；补充极限分段、截断和 Office 打开测试。
 
 ### 0.1.0 
 
@@ -162,6 +178,10 @@ Windows 使用原生 C++ 程序，运行不需要 Python、Qt、WebView、7-Zip 
 ## 🌈 Community
 
 - [Linux.Do](https://linux.do) — 本项目非常认可 LinuxDo 社区！
+
+## ⭐ Star 趋势
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Henglie/Evihcra&type=Date)](https://www.star-history.com/#Henglie/Evihcra&Date)
 
 ## 📚 文档与许可
 

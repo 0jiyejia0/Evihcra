@@ -212,7 +212,7 @@ def main():
                 for unwanted in ("Copyright", "Apache", "Mbed TLS", "许可证", "第三方", "版权信息", "AntiArchive",
                                  "开发版", "未发布", "Development", "unreleased"):
                     assert unwanted not in page_text, unwanted
-                assert "0.1.0" in get_text(find_control(about, 1002))
+                assert Path("VERSION").read_text(encoding="utf-8").strip() in get_text(find_control(about, 1002))
                 screenshot(about, f"about{suffix}.png")
                 bounds = win32gui.GetWindowRect(about)
                 for identifier in (1001, 1002, 1003, 1004, 1005, 1006, 1007, 1020, 1021, 1022, 1023):
