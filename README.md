@@ -169,11 +169,7 @@ macOS 使用 AppKit 原生 `.app`，Intel / Apple Silicon 共用 Universal 包�
 - Office ZIP 文档流式重编码；八语言和阿拉伯语 RTL。
 - 增加 macOS AppKit 与 Android Compose 原生入口；补充极限分段、截断和 Office 打开测试。
 
-### 0.1.0 
-
-- 版本发布。
-
-完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+本版详细更新见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 🌈 Community
 

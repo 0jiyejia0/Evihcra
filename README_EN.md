@@ -148,16 +148,7 @@ The complete package includes [`实验文件/`](实验文件/) (experiment files
 - Native macOS AppKit and Android Compose entry points; extreme-stream, truncation and actual Office-open checks.
 - The original demo is retained. With 0.1.1, the same 208,484-byte input can produce 625,452 bytes: exactly 300%.
 
-### 0.1.0
-
-- Target ratios, size previews, maximization and standard archive creation.
-- Streaming encoding/encryption without default file-size, entry or block caps, with automatic ZIP64.
-- The article's three original files and matching demo ZIP included in every complete package.
-- ZIP / 7z encryption, Unicode filenames, folders and empty entries.
-- Compact Win32 + GDI+ UI, two languages, light/dark themes and CLI / JSON.
-- Single-page About, version and repository details, embedded support image and information copying.
-
-See [CHANGELOG.md](CHANGELOG.md) for the full record.
+See [CHANGELOG.md](CHANGELOG.md) for details of this version.
 
 ## 🌈 Community
 
