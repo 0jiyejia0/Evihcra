@@ -95,7 +95,7 @@ if(APPLE AND EVIHCRA_GUI)
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/macos/Info.plist.in"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
-  set_source_files_properties(src/windows/assets/icon.png src/windows/assets/contribution.jpg
-    PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-  target_sources(Evihcra PRIVATE src/windows/assets/icon.png src/windows/assets/contribution.jpg)
+  set(macos_resources src/macos/Evihcra.icns src/windows/assets/contribution.jpg)
+  set_source_files_properties(${macos_resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  target_sources(Evihcra PRIVATE ${macos_resources})
 endif()
