@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Evihcra</string>
+<key>CFBundleIdentifier</key><string>com.henglie.evihcra</string>
+<key>CFBundleName</key><string>Evihcra</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>@PROJECT_VERSION@</string>
+<key>CFBundleShortVersionString</key><string>@PROJECT_VERSION@</string>
+<key>LSMinimumSystemVersion</key><string>11.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>CFBundleDevelopmentRegion</key><string>zh</string>
+<key>CFBundleLocalizations</key><array><string>zh</string><string>en</string><string>ja</string><string>ko</string><string>fr</string><string>ru</string><string>ar</string><string>tr</string></array>
+</dict></plist>

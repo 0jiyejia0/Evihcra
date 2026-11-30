@@ -1,8 +1,54 @@
 #include "evihcra/core.hpp"
 #include <map>
+#include <array>
+#include <algorithm>
 
 namespace evihcra {
+const std::vector<std::string> &languages() {
+    static const std::vector<std::string> values{"zh", "en", "ja", "ko", "fr", "ru", "ar", "tr"};
+    return values;
+}
+bool supported_language(const std::string &language) {
+    return std::find(languages().begin(), languages().end(), language) != languages().end();
+}
+std::string language_name(const std::string &language) {
+    static const std::map<std::string, std::string> names{
+        {"zh", "简体中文"}, {"en", "English"}, {"ja", "日本語"}, {"ko", "한국어"},
+        {"fr", "Français"}, {"ru", "Русский"}, {"ar", "العربية"}, {"tr", "Türkçe"}};
+    auto i = names.find(language);
+    return i == names.end() ? names.at("zh") : i->second;
+}
 std::string text(const std::string &key, const std::string &language) {
+    static const std::map<std::string, std::string> aliases{
+        {"maximum_short", "maximum"}, {"preview", "preview_short"}, {"ready", "ready_short"},
+        {"ratio_note", "ratio_brief"}};
+    auto alias = aliases.find(key);
+    if (alias != aliases.end())
+        return text(alias->second, language);
+    if (key == "help" || key == "ui_help") {
+        std::string intro = text("help_intro", language);
+        return intro + "\n\nEvihcra <create|plan> INPUT... -o OUTPUT\n"
+               "  --format zip|7z|gzip|zlib|xz|tar.gz|tar.xz|tar.zlib|docx|xlsx|pptx\n"
+               "  --target 300 --tolerance 0.1 | --maximize | --pure\n"
+               "  --codec deflate|lzma2\n"
+               "  --encryption none|aes256|zipcrypto\n"
+               "  --ask-password | --password-stdin\n"
+               "  --max-blocks N --max-input-mib N --max-output-mib N (0 = ∞)\n"
+               "  --json --lang zh|ja|ko|en|fr|ru|ar|tr\n"
+               "  formats / --version / --help\n\n" +
+               text("budget_note", language) + "\n" + text("zip_password_ascii", language) +
+               "\n" + text("output_exists", language) + "\n";
+    }
+    if (language != "zh" && language != "en" && supported_language(language)) {
+        static const std::map<std::string, std::array<const char *, 6>> extra = {
+#include "translations.inc"
+        };
+        auto it = extra.find(key);
+        if (it != extra.end()) {
+            auto at = std::find(languages().begin() + 2, languages().end(), language);
+            return it->second.at(static_cast<std::size_t>(at - languages().begin() - 2));
+        }
+    }
     using Pair = std::pair<const char *, const char *>;
     static const std::map<std::string, Pair> strings = {
         {"app", {"不压缩包 Evihcra", "Evihcra"}},
@@ -186,6 +232,12 @@ std::string text(const std::string &key, const std::string &language) {
         {"unicode", {"文本不是有效的 UTF-8。", "Text is not valid UTF-8."}},
         {"argument", {"命令参数无效。", "Invalid command argument."}},
         {"filesystem", {"文件系统操作失败。", "Filesystem operation failed."}},
+        {"document_invalid", {"Office ZIP 文档损坏或缺少必需 OPC 部件。", "Invalid Office ZIP document or missing required OPC parts."}},
+        {"single_document", {"请选择一个现有 Office 文档。", "Select one existing Office document."}},
+        {"document_method", {"不支持该文档 ZIP 的加密或压缩方式。", "Unsupported document ZIP encryption or compression method."}},
+        {"document_signed", {"暂不重写带数字签名的 OPC 文档。", "Rewriting digitally signed OPC documents is not supported."}},
+        {"document_encryption", {"ZIP 加密会使 Office 文档无法直接打开。", "ZIP encryption prevents direct opening in Office."}},
+        {"help_intro", {"添加文件，选择输出格式和比例，再预估或生成。\n比例 = 产物字节 / 原始字节 × 100。每个块都承载真实数据。\nOffice 格式重编码一个现有文档的内部 ZIP。\n33100% 是理论粗上界，不是当前模板的可达值。", "Add files, select an output format and ratio, then preview or create.\nRatio = output bytes / original bytes × 100. Every block carries real data.\nOffice formats reencode the internal ZIP of one existing document.\n33100% is a coarse theoretical bound, not a value attained by this template."}},
         {"help",
          {"用法：evihcra-cli <create|plan> 输入… -o 输出 [选项]\n  --format "
           "zip|7z|gzip|zlib|xz|tar.gz|tar.xz|tar.zlib\n  --target 300       产物/原始字节 × 100\n  "

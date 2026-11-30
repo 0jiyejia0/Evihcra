@@ -530,7 +530,8 @@ void show_about(HWND owner, HINSTANCE instance, const Theme &theme, const std::s
     RegisterClassW(&cls);
     constexpr DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
     RECT frame = centered_frame(owner, 580, 270, theme.dpi, style);
-    HWND window = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, AboutClass,
+    HWND window = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT |
+                                      (language == "ar" ? WS_EX_LAYOUTRTL : 0), AboutClass,
                                   s.t("about_title").c_str(), style, frame.left, frame.top,
                                   frame.right - frame.left, frame.bottom - frame.top, owner,
                                   nullptr, instance, &s);

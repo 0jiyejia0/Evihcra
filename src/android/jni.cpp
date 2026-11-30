@@ -1,0 +1,74 @@
+#include "evihcra/core.hpp"
+#include <jni.h>
+#include <codecvt>
+#include <locale>
+#include <mutex>
+
+namespace {
+std::atomic_bool cancelled{false};
+std::mutex task_mutex;
+std::string utf8(JNIEnv *env, jstring value) {
+    if (!value)
+        return {};
+    auto chars = env->GetStringChars(value, nullptr);
+    if (!chars)
+        throw evihcra::Error("unicode");
+    std::u16string copy(reinterpret_cast<const char16_t *>(chars), env->GetStringLength(value));
+    env->ReleaseStringChars(value, chars);
+    return std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.to_bytes(copy);
+}
+jstring java(JNIEnv *env, const std::string &value) {
+    auto copy = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.from_bytes(value);
+    return env->NewString(reinterpret_cast<const jchar *>(copy.data()), static_cast<jsize>(copy.size()));
+}
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_henglie_evihcra_Native_text(JNIEnv *env, jobject, jstring key, jstring language) {
+    try {
+        return java(env, evihcra::text(utf8(env, key), utf8(env, language)));
+    } catch (...) {
+        return env->NewStringUTF("");
+    }
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_henglie_evihcra_Native_cancel(JNIEnv *, jobject) {
+    cancelled = true;
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_henglie_evihcra_Native_execute(JNIEnv *env, jobject, jobjectArray paths, jstring output,
+    jstring format, jstring codec, jstring encryption, jstring password, jdouble target,
+    jboolean maximum, jboolean write, jstring language) {
+    using namespace evihcra;
+    std::lock_guard<std::mutex> lock(task_mutex);
+    cancelled = false;
+    Options options;
+    struct Clear {
+        std::string &value;
+        ~Clear() { std::fill(value.begin(), value.end(), '\0'); }
+    } clear{options.password};
+    std::string lang = "zh";
+    try {
+        lang = utf8(env, language);
+        for (jsize i = 0; i < env->GetArrayLength(paths); ++i) {
+            auto path = static_cast<jstring>(env->GetObjectArrayElement(paths, i));
+            options.inputs.push_back(fs::u8path(utf8(env, path)));
+            env->DeleteLocalRef(path);
+        }
+        options.output = fs::u8path(utf8(env, output));
+        options.format = utf8(env, format);
+        options.codec = utf8(env, codec);
+        options.encryption = utf8(env, encryption);
+        options.password = utf8(env, password);
+        options.target = target;
+        options.maximize = maximum;
+        Control control{&cancelled, {}};
+        auto result = write ? create_archive(options, control) : plan_archive(options, control);
+        return java(env, plan_json(result, options, write));
+    } catch (const Error &e) {
+        return java(env, "{\"ok\":false,\"error\":\"" + e.key + "\",\"message\":\"" +
+                         json_escape(text(e.key, lang)) + "\"}");
+    } catch (const std::exception &) {
+        return java(env, "{\"ok\":false,\"error\":\"filesystem\",\"message\":\"" +
+                         json_escape(text("filesystem", lang)) + "\"}");
+    }
+}

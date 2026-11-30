@@ -9,6 +9,8 @@
 #include <bcrypt.h>
 #elif defined(__APPLE__) || defined(__FreeBSD__)
 #include <cstdlib>
+#elif defined(__ANDROID__)
+#include <fstream>
 #else
 #include <cerrno>
 #include <sys/random.h>
@@ -105,6 +107,10 @@ Bytes random_bytes(std::size_t n) {
         throw Error("crypto");
 #elif defined(__APPLE__) || defined(__FreeBSD__)
     arc4random_buf(out.data(), n);
+#elif defined(__ANDROID__)
+    std::ifstream random("/dev/urandom", std::ios::binary);
+    if (!random.read(reinterpret_cast<char *>(out.data()), static_cast<std::streamsize>(n)))
+        throw Error("crypto");
 #else
     std::size_t at = 0;
     while (at < n) {

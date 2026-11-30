@@ -46,7 +46,7 @@ int main() {
         }
         check(stopped, "Cancellation stops encoder");
         auto directory =
-            fs::temp_directory_path() /
+            fs::canonical(fs::temp_directory_path()) /
             fs::path("evihcra-core-" +
                      std::to_string(
                          std::chrono::high_resolution_clock::now().time_since_epoch().count()));

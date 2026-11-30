@@ -6,6 +6,9 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
+#if defined(__ANDROID__)
+#include <sys/syscall.h>
+#endif
 #endif
 
 namespace evihcra {
@@ -189,8 +192,17 @@ void AtomicOutput::commit() {
     if (::close(descriptor) != 0)
         throw Error("write");
     control_.check();
+#if defined(__ANDROID__)
+    // Android's app SELinux policy can deny hard links even in private cache.
+    // renameat2(RENAME_NOREPLACE) preserves the no-overwrite atomic contract.
+    if (::syscall(SYS_renameat2, AT_FDCWD, temporary_.c_str(), AT_FDCWD,
+                  output_.c_str(), 1 /* RENAME_NOREPLACE */) != 0)
+        throw Error("commit", std::to_string(errno));
+    owned_ = false;
+#else
     if (::link(temporary_.c_str(), output_.c_str()) != 0)
-        throw Error("commit");
+        throw Error("commit", std::to_string(errno));
+#endif
     // The hard link commits without replacing an existing destination. The
     // destructor removes our original temporary name after this point.
 #endif

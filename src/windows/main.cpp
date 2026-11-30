@@ -1,5 +1,6 @@
 #include "evihcra/core.hpp"
 #include "evihcra/version.hpp"
+#include "evihcra/cli.hpp"
 #include "native_theme.hpp"
 #include "about.hpp"
 #include "app_icon.hpp"
@@ -22,6 +23,10 @@
 #include <optional>
 #include <sstream>
 #include <thread>
+#include <cstdio>
+#include <iostream>
+#include <io.h>
+#include <fcntl.h>
 
 using namespace evihcra;
 namespace {
@@ -107,7 +112,7 @@ struct App {
     RECT optionBounds{}, resultBounds{};
 } app;
 const std::vector<std::string> formats{"zip", "7z",     "gzip",   "zlib",
-                                       "xz",  "tar.gz", "tar.xz", "tar.zlib"};
+                                       "xz",  "tar.gz", "tar.xz", "tar.zlib", "docx", "xlsx", "pptx"};
 std::wstring wide(const std::string &s) {
     return fs::u8path(s).wstring();
 }
@@ -162,6 +167,16 @@ void combo(int id, const std::vector<std::wstring> &items, int selected) {
     SendMessageW(h, CB_SETITEMHEIGHT, 0, px(23));
 }
 void layout();
+int caption_width(int id, int minimum = 0) {
+    HDC dc = GetDC(app.window);
+    auto old = SelectObject(dc, app.appearance.font);
+    auto caption = value(id);
+    SIZE size{};
+    GetTextExtentPoint32W(dc, caption.data(), static_cast<int>(caption.size()), &size);
+    SelectObject(dc, old);
+    ReleaseDC(app.window, dc);
+    return std::max(minimum, MulDiv(size.cx, 96, app.dpi) + 22);
+}
 void refresh_enabled();
 void render_result();
 void refresh_files();
@@ -191,6 +206,13 @@ void load_settings() {
             ERROR_SUCCESS &&
         v)
         app.lang = "en";
+    wchar_t language[16]{};
+    n = sizeof language;
+    if (RegGetValueW(key, nullptr, L"Language", RRF_RT_REG_SZ, nullptr, language, &n) == ERROR_SUCCESS) {
+        auto code = fs::path(language).u8string();
+        if (supported_language(code))
+            app.lang = code;
+    }
     RegCloseKey(key);
 }
 void save_settings() {
@@ -203,6 +225,10 @@ void save_settings() {
                       {L"Accent", &accent},
                       {L"English", &english}})
         RegSetValueExW(key, pair.first, 0, REG_DWORD, reinterpret_cast<BYTE *>(pair.second), 4);
+    auto language = wide(app.lang);
+    RegSetValueExW(key, L"Language", 0, REG_SZ,
+                   reinterpret_cast<const BYTE *>(language.c_str()),
+                   static_cast<DWORD>((language.size() + 1) * sizeof(wchar_t)));
     RegCloseKey(key);
 }
 void font() {
@@ -261,6 +287,27 @@ void update_count() {
 }
 void translate() {
     app.translating = true;
+    app.appearance.rtl = app.lang == "ar";
+    for (auto h : {app.window, app.side}) {
+        auto style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        style = app.appearance.rtl ? style | WS_EX_LAYOUTRTL : style & ~WS_EX_LAYOUTRTL;
+        SetWindowLongPtrW(h, GWL_EXSTYLE, style);
+        SetWindowPos(h, nullptr, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+    }
+    for (auto &[id, h] : app.c) {
+        if (id == Side)
+            continue;
+        auto style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        bool literal = id == Output || id == Password || id == Target || id == Files ||
+                       id == Format || id == Codec || id == OriginalValue || id == PackedValue;
+        style &= ~(WS_EX_RTLREADING | WS_EX_LAYOUTRTL);
+        if (app.appearance.rtl && !literal)
+            style |= WS_EX_RTLREADING;
+        if (literal)
+            style |= WS_EX_NOINHERITLAYOUT;
+        SetWindowLongPtrW(h, GWL_EXSTYLE, style);
+    }
     const std::pair<int, const char *> labels[] = {{AddFiles, "add_files"},
                                                    {AddFolder, "add_folder"},
                                                    {Remove, "remove_short"},
@@ -439,7 +486,7 @@ void layout_side() {
     auto put = [&](int id, int x, int y, int w, int h) {
         positions.push_back({app.c.at(id), px(x), px(y) - shift, px(w), px(h)});
     };
-    int y = 24, labelWidth = app.lang == "en" ? 78 : 68, fieldX = 12 + labelWidth,
+    int y = 24, labelWidth = app.lang == "zh" ? 68 : 108, fieldX = 12 + labelWidth,
         fieldWidth = width - fieldX - 12;
     auto row = [&](int label, int control) {
         put(label, 12, y + 2, labelWidth - 4, 21);
@@ -463,7 +510,7 @@ void layout_side() {
     }
     app.optionBounds = {0, -shift, px(width), px(y + 4) - shift};
     y += 12;
-    int half = (width - 6) / 2;
+    int half = std::max(caption_width(Preview), (width - 6) / 2);
     put(Preview, 0, y, half, 28);
     put(Create, half + 6, y, width - half - 6, 28);
     put(Cancel, half + 6, y, width - half - 6, 28);
@@ -473,8 +520,9 @@ void layout_side() {
     for (auto pair : {std::pair<int, int>{LOriginal, OriginalValue},
                       {LPacked, PackedValue},
                       {LActual, RatioValue}}) {
-        put(pair.first, 12, y, 100, 19);
-        put(pair.second, 112, y, width - 124, 19);
+        int label = std::min(width - 120, std::max(100, caption_width(pair.first)));
+        put(pair.first, 12, y, label, 19);
+        put(pair.second, label + 12, y, width - label - 24, 19);
         y += 20;
     }
     y += 10;
@@ -488,7 +536,7 @@ void layout() {
     RECT r{};
     GetClientRect(app.window, &r);
     int width = MulDiv(r.right, 96, app.dpi), height = MulDiv(r.bottom, 96, app.dpi);
-    int sideWidth = app.lang == "en" ? 280 : 260, sideX = width - 10 - sideWidth,
+    int sideWidth = app.lang == "zh" ? 260 : 330, sideX = width - 10 - sideWidth,
         leftWidth = sideX - 20;
     int bodyHeight = std::max(80, height - 122);
     std::vector<Placement> positions;
@@ -498,18 +546,23 @@ void layout() {
     int x = 10;
     for (auto item :
          {std::pair<int, int>{AddFiles, 86}, {AddFolder, 94}, {Remove, 70}, {Clear, 60}}) {
-        put(item.first, x, 10, item.second, 26);
-        x += item.second + 6;
+        int buttonWidth = caption_width(item.first, item.second);
+        put(item.first, x, 10, buttonWidth, 26);
+        x += buttonWidth + 6;
     }
-    put(Count, x + 4, 14, std::max(30, sideX - x - 12), 19);
-    put(Settings, width - 162, 10, 74, 26);
-    put(About, width - 82, 10, 72, 26);
+    int aboutWidth = caption_width(About, 72), settingsWidth = caption_width(Settings, 74);
+    int settingsX = width - 16 - aboutWidth - settingsWidth;
+    put(Count, x + 4, 14, std::max(0, settingsX - x - 12), 19);
+    ShowWindow(app.c.at(Count), settingsX - x > 80 ? SW_SHOW : SW_HIDE);
+    put(Settings, settingsX, 10, settingsWidth, 26);
+    put(About, width - 10 - aboutWidth, 10, aboutWidth, 26);
     put(Files, 10, 44, leftWidth, bodyHeight);
     put(Side, sideX, 44, sideWidth, bodyHeight);
-    put(LOutput, 10, height - 67, app.lang == "en" ? 47 : 44, 24);
-    int outputX = app.lang == "en" ? 60 : 56;
-    put(Output, outputX, height - 68, width - outputX - 90, 25);
-    put(Browse, width - 82, height - 68, 72, 26);
+    int outputLabel = caption_width(LOutput, 44), browseWidth = caption_width(Browse, 72);
+    put(LOutput, 10, height - 67, outputLabel, 24);
+    int outputX = 16 + outputLabel;
+    put(Output, outputX, height - 68, width - outputX - browseWidth - 28, 25);
+    put(Browse, width - 10 - browseWidth, height - 68, browseWidth, 26);
     put(Status, 10, height - 28, width - 20, 22);
     put(Progress, 10, height - 36, width - 20, 3);
     place_all(positions);
@@ -735,7 +788,8 @@ void controls() {
         ui::bind_button(add(id, L"BUTTON", WS_TABSTOP | BS_OWNERDRAW, true), app.appearance,
                         id == Create);
     combo(Format,
-          {L"ZIP", L"7z", L"GZIP", L"zlib", L"XZ", L"TAR + GZIP", L"TAR + XZ", L"TAR + zlib"}, 0);
+          {L"ZIP", L"7z", L"GZIP", L"zlib", L"XZ", L"TAR + GZIP", L"TAR + XZ", L"TAR + zlib",
+           L"DOCX", L"XLSX", L"PPTX"}, 0);
     combo(Codec, {L"DEFLATE", L"LZMA2"}, 0);
     font();
     update_theme();
@@ -997,8 +1051,10 @@ void settings_menu() {
     item(themes, ThemeSystem, tr("system"), app.theme == 0);
     item(themes, ThemeLight, tr("light"), app.theme == 1);
     item(themes, ThemeDark, tr("dark"), app.theme == 2);
-    item(languages, LanguageZh, L"简体中文", app.lang == "zh");
-    item(languages, LanguageEn, L"English", app.lang == "en");
+    for (std::size_t i = 0; i < evihcra::languages().size(); ++i) {
+        const auto &language = evihcra::languages()[i];
+        item(languages, LanguageZh + i, wide(language_name(language)), app.lang == language);
+    }
     item(menu, reinterpret_cast<UINT_PTR>(themes), tr("theme_label"), false, true);
     item(menu, reinterpret_cast<UINT_PTR>(languages), tr("language"), false, true);
     item(menu, Accent, tr("accent"));
@@ -1034,8 +1090,8 @@ void command(int id) {
         save_settings();
         return;
     }
-    if (id == LanguageZh || id == LanguageEn) {
-        app.lang = id == LanguageEn ? "en" : "zh";
+    if (id >= LanguageZh && id < LanguageZh + static_cast<int>(evihcra::languages().size())) {
+        app.lang = evihcra::languages().at(id - LanguageZh);
         translate();
         save_settings();
         return;
@@ -1294,6 +1350,57 @@ LRESULT CALLBACK window_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 }
 } // namespace
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
+    int argumentCount = 0;
+    auto arguments = CommandLineToArgvW(GetCommandLineW(), &argumentCount);
+    std::vector<std::string> args;
+    if (arguments) {
+        for (int i = 0; i < argumentCount; ++i)
+            args.push_back(fs::path(arguments[i]).u8string());
+        LocalFree(arguments);
+    }
+    // Existing paths retain Explorer drag/drop startup. Commands and flags use
+    // the CLI in this same process, including redirected streams and exit codes.
+    bool cli = args.size() > 1 &&
+               (args[1] == "create" || args[1] == "plan" || args[1] == "formats" ||
+                args[1] == "help" || (!args[1].empty() && args[1][0] == '-'));
+    if (cli) {
+        HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE),
+               err = GetStdHandle(STD_ERROR_HANDLE);
+        bool attached = AttachConsole(ATTACH_PARENT_PROCESS) != 0;
+        if (!attached && (!out || out == INVALID_HANDLE_VALUE))
+            AllocConsole();
+        auto redirect = [](const char *name, FILE *stream, const char *mode, HANDLE saved,
+                           DWORD standard) {
+            FILE *file = nullptr;
+            // Rebind a Windows-subsystem CRT's initially invalid standard FILEs.
+            // A pipe/file inherited from the caller must never be replaced by CONOUT$.
+            if (saved && saved != INVALID_HANDLE_VALUE) {
+                HANDLE duplicate = nullptr;
+                DuplicateHandle(GetCurrentProcess(), saved, GetCurrentProcess(), &duplicate,
+                                0, FALSE, DUPLICATE_SAME_ACCESS);
+                int fd = _open_osfhandle(reinterpret_cast<intptr_t>(duplicate),
+                                        standard == STD_INPUT_HANDLE ? _O_RDONLY : _O_WRONLY);
+                if (fd >= 0) {
+                    freopen_s(&file, "NUL", mode, stream);
+                    _dup2(fd, _fileno(stream));
+                    _close(fd);
+                }
+            } else {
+                freopen_s(&file, name, mode, stream);
+            }
+        };
+        redirect("CONIN$", stdin, "rb", in, STD_INPUT_HANDLE);
+        redirect("CONOUT$", stdout, "wb", out, STD_OUTPUT_HANDLE);
+        redirect("CONOUT$", stderr, "wb", err, STD_ERROR_HANDLE);
+        std::ios::sync_with_stdio(true);
+        std::cin.clear();
+        std::cout.clear();
+        std::cerr.clear();
+        int result = run_cli(args);
+        std::cout.flush();
+        std::cerr.flush();
+        return result;
+    }
     app.instance = instance;
     SetCurrentProcessExplicitAppUserModelID(L"Henglie.Evihcra");
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

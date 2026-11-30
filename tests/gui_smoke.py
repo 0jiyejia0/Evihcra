@@ -40,7 +40,7 @@ def main():
     old_values = {}
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
-            for name in ("Theme", "English", "Accent"):
+            for name in ("Theme", "English", "Accent", "Language"):
                 try:
                     old_values[name] = winreg.QueryValueEx(key, name)
                 except FileNotFoundError:
@@ -267,7 +267,7 @@ def main():
                 process.terminate()
                 process.wait(timeout=5)
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key_path) as key:
-            for name in ("Theme", "English", "Accent"):
+            for name in ("Theme", "English", "Accent", "Language"):
                 if name in old_values:
                     value, kind = old_values[name]
                     winreg.SetValueEx(key, name, 0, kind, value)

@@ -1,10 +1,14 @@
 # Generated from distribution/manifest.json by tools/distribution.py --write-gitignore.
 # Unlisted files remain local. Review a source export before publishing.
 /*
+!/.github/
+/.github/*
 !/distribution/
 /distribution/*
 !/docs/
 /docs/*
+!/platforms/
+/platforms/*
 !/tests/
 /tests/*
 !/third_party/
@@ -13,12 +17,20 @@
 /tools/*
 !/实验文件/
 /实验文件/*
+!/platforms/android/
+/platforms/android/*
+!/platforms/android/app/
+/platforms/android/app/*
+!/.github/workflows/
+!/.github/workflows/**
 !/cmake/
 !/cmake/**
 !/docs/images/
 !/docs/images/**
 !/include/
 !/include/**
+!/platforms/android/app/src/
+!/platforms/android/app/src/**
 !/src/
 !/src/**
 !/third_party/mbedtls/
@@ -35,11 +47,18 @@
 !/README_EN.md
 !/VERSION
 !/distribution/manifest.json
+!/platforms/android/app/build.gradle.kts
+!/platforms/android/build.gradle.kts
+!/platforms/android/gradle.properties
+!/platforms/android/settings.gradle.kts
 !/tests/core_tests.cpp
 !/tests/gui_smoke.py
 !/tests/interop.py
+!/tests/localization.py
+!/tests/regression_011.py
 !/tests/streaming_limits.py
 !/third_party/checksums.json
+!/tools/build-android.ps1
 !/tools/build.ps1
 !/tools/capture_screenshots.py
 !/tools/distribution.py

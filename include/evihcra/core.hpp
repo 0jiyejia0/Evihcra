@@ -38,11 +38,16 @@ struct Member {
     std::uint64_t size = 0;
     bool directory = false;
     fs::file_time_type modified{};
+    bool zip_source = false;
+    std::uint64_t data_offset = 0, compressed_size = 0;
+    std::uint32_t expected_crc = 0;
+    unsigned source_method = 0;
 };
 struct EncodingPlan {
     unsigned width = 15;
     std::uint64_t blocks = 1;
     std::uint64_t packed_size = 0;
+    std::uint64_t lower_blocks = 0; // leading blocks use width-1, still all nonempty
 };
 struct Plan {
     std::vector<Member> members;
@@ -54,6 +59,7 @@ struct Plan {
     double error = 0;
     bool uses_tar = false;
     bool uses_zip64 = false;
+    bool repacked_document = false;
 };
 struct Control {
     std::atomic_bool *cancelled = nullptr;
@@ -71,6 +77,9 @@ EncodingPlan plan_lzma2(std::uint64_t, double desired_bytes, std::uint64_t cap, 
 Bytes encode_deflate(const Bytes &, const EncodingPlan &, const Control & = {});
 Bytes encode_lzma2(const Bytes &, const EncodingPlan &, const Control & = {});
 std::string text(const std::string &key, const std::string &language = "zh");
+const std::vector<std::string> &languages();
+bool supported_language(const std::string &);
+std::string language_name(const std::string &);
 std::string json_escape(const std::string &);
 std::string plan_json(const Plan &, const Options &, bool written);
 std::string utf8(const fs::path &);

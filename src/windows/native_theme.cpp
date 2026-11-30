@@ -59,7 +59,8 @@ void label(HDC dc, RECT r, const std::wstring &text, const Theme &t, COLORREF c,
     auto old = SelectObject(dc, t.font);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, c);
-    DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &r, flags | DT_NOPREFIX);
+    DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &r,
+              flags | DT_NOPREFIX | (t.rtl ? DT_RTLREADING : 0));
     SelectObject(dc, old);
 }
 void outline(Gdiplus::Graphics &g, const RECT &r, COLORREF c, float width = 1.0f) {

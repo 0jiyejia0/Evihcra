@@ -168,6 +168,11 @@ struct Book {
         header = std::move(sink.data);
     }
 };
+const Book &book_for(unsigned width) {
+    static const std::array<Book, 7> books{Book(9), Book(10), Book(11), Book(12),
+                                          Book(13), Book(14), Book(15)};
+    return books.at(width - 9);
+}
 std::uint64_t encoded_size(std::uint64_t n, unsigned width, std::uint64_t blocks,
                            unsigned overhead) {
     // Compute ceil((n*width + blocks*overhead)/8) without overflowing a
@@ -175,6 +180,22 @@ std::uint64_t encoded_size(std::uint64_t n, unsigned width, std::uint64_t blocks
     auto bytes = add64(mul64(n / 8, width), mul64(blocks / 8, overhead));
     auto remainder = (n % 8) * width + (blocks % 8) * overhead;
     return add64(bytes, (remainder + 7) / 8);
+}
+std::uint64_t mixed_size(std::uint64_t n, unsigned width, std::uint64_t blocks,
+                         std::uint64_t lower) {
+    if (!lower)
+        return encoded_size(n, width, blocks, book_for(width).overhead);
+    auto low_bytes = mul64(n / blocks, lower) + std::min(n % blocks, lower);
+    std::uint64_t bytes = 0, bits = 0;
+    auto add_bits = [&](std::uint64_t count, unsigned size) {
+        bytes = add64(bytes, mul64(count / 8, size));
+        bits += (count % 8) * size;
+    };
+    add_bits(n - low_bytes, width);
+    add_bits(low_bytes, width - 1);
+    add_bits(blocks - lower, book_for(width).overhead);
+    add_bits(lower, book_for(width - 1).overhead);
+    return add64(bytes, (bits + 7) / 8);
 }
 std::uint64_t bounded_count(long double wanted, std::uint64_t least, std::uint64_t most) {
     if (wanted <= static_cast<long double>(least))
@@ -235,14 +256,14 @@ EncodingPlan plan_deflate(std::uint64_t n, double desired, std::uint64_t cap, bo
     if (pure)
         maxk = 1;
     if (maximize) {
-        Book book(15);
+        const auto &book = book_for(15);
         return {15, maxk, encoded_size(n, 15, maxk, book.overhead)};
     }
     EncodingPlan best{};
     auto score = std::make_tuple(std::numeric_limits<long double>::infinity(), UINT64_MAX, 0);
     bool found = false;
     for (unsigned width = 9; width <= 15; ++width) {
-        Book book(width);
+        const auto &book = book_for(width);
         long double guess =
             (static_cast<long double>(desired) * 8 - static_cast<long double>(n) * width) /
             book.overhead;
@@ -264,6 +285,39 @@ EncodingPlan plan_deflate(std::uint64_t n, double desired, std::uint64_t cap, bo
                 found = true;
                 score = candidate;
                 best = {width, count, bytes};
+            }
+        }
+    }
+    // Mix adjacent valid Huffman books across real blocks. This fills the large
+    // gaps between uniform-book plans without empty blocks or extra payload.
+    if (!pure && n) {
+        for (unsigned width = 10; width <= 15; ++width) {
+            auto upper = bounded_count((static_cast<long double>(desired) * 8 -
+                                        static_cast<long double>(n) * width) /
+                                           book_for(width).overhead, 1, maxk);
+            auto lower = bounded_count((static_cast<long double>(desired) * 8 -
+                                        static_cast<long double>(n) * (width - 1)) /
+                                           book_for(width - 1).overhead, 1, maxk);
+            for (auto count : {upper, std::min(maxk, upper + (upper < maxk)), lower,
+                               lower > 1 ? lower - 1 : 1}) {
+                std::uint64_t a = 0, b = count;
+                while (a < b) {
+                    auto mid = a + (b - a) / 2;
+                    if (static_cast<long double>(mixed_size(n, width, count, mid)) > desired)
+                        a = mid + 1;
+                    else
+                        b = mid;
+                }
+                for (auto low : {a, a ? a - 1 : 0}) {
+                    auto bytes = mixed_size(n, width, count, low);
+                    auto candidate = std::make_tuple(
+                        std::abs(static_cast<long double>(bytes) - desired), count,
+                        -static_cast<int>(width));
+                    if (candidate < score) {
+                        score = candidate;
+                        best = {width, count, bytes, low};
+                    }
+                }
             }
         }
     }
@@ -290,12 +344,14 @@ Checksums stream_deflate(Source &source, std::uint64_t n, const EncodingPlan &pl
     if (plan.width < 9 || plan.width > 15 || !plan.blocks ||
         plan.blocks > std::max<std::uint64_t>(1, n))
         throw Error("internal");
-    Book book(plan.width);
+    if (plan.lower_blocks > plan.blocks || (plan.lower_blocks && plan.width == 9))
+        throw Error("internal");
     BitWriter writer(output);
     Reader reader(source, n, control);
     auto q = n / plan.blocks, r = n % plan.blocks;
     for (std::uint64_t block = 0; block < plan.blocks; ++block) {
         control.check();
+        const auto &book = book_for(plan.width - (block < plan.lower_blocks ? 1 : 0));
         writer.put(block + 1 == plan.blocks, 1);
         writer.bitstring(book.header, book.header_bits);
         auto left = q + (block < r ? 1 : 0);

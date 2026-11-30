@@ -87,4 +87,6 @@ std::unique_ptr<Sink> zip_encrypt_sink(Sink &, const std::string &password,
 std::unique_ptr<Sink> seven_encrypt_sink(Sink &, const std::string &password, Bytes &properties,
                                          const Control &);
 bool linklike(const fs::path &);
+std::vector<Member> read_document(const Options &, const Control &);
+std::unique_ptr<Source> member_source(const Member &, const Control &);
 } // namespace evihcra

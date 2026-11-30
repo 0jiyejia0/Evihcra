@@ -6,6 +6,7 @@
 namespace evihcra::ui {
 struct Theme {
     bool dark = false;
+    bool rtl = false;
     UINT dpi = 96;
     HFONT font = nullptr;
     COLORREF accent = RGB(0, 120, 215);

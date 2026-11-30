@@ -11,8 +11,11 @@ namespace evihcra {
 namespace {
 constexpr std::uint64_t Zip32 = 0xffffffffull;
 constexpr std::uint64_t TarOctalMax = 077777777777ull;
+bool is_document(const Options &o) {
+    return o.format == "docx" || o.format == "xlsx" || o.format == "pptx";
+}
 bool is_zip(const Options &o) {
-    return o.format == "zip";
+    return o.format == "zip" || is_document(o);
 }
 bool is_seven(const Options &o) {
     return o.format == "7z";
@@ -35,7 +38,7 @@ std::uint64_t crypt_size(std::uint64_t n, const Options &o, bool directory = fal
 }
 void validate(const Options &o) {
     const std::set<std::string> formats{"zip", "7z",     "gzip",   "zlib",
-                                        "xz",  "tar.gz", "tar.xz", "tar.zlib"};
+                                        "xz",  "tar.gz", "tar.xz", "tar.zlib", "docx", "xlsx", "pptx"};
     if (!formats.count(o.format))
         throw Error("format", o.format);
     if (o.codec != "deflate" && o.codec != "lzma2")
@@ -46,6 +49,8 @@ void validate(const Options &o) {
         throw Error("encryption");
     if (o.encryption != "none" && !(is_zip(o) || (is_seven(o) && o.encryption == "aes256")))
         throw Error("encryption");
+    if (is_document(o) && o.encryption != "none")
+        throw Error("document_encryption");
     if (o.encryption != "none" && o.password.empty())
         throw Error("password_required");
     if (o.encryption == "none" && !o.password.empty())
@@ -502,9 +507,9 @@ void make_zip(AtomicOutput &output, const Plan &p, const Options &o, const Contr
         auto e = zip_entry(m, p.streams[i], o, output.position());
         std::uint32_t prior_crc = 0;
         if (e.encrypted && o.encryption == "zipcrypto") {
-            FileSource source(m, control);
+            auto source = member_source(m, control);
             NullSink discard;
-            prior_crc = stream_copy(source, m.size, discard, {control.cancelled, {}}).crc32();
+            prior_crc = stream_copy(*source, m.size, discard, {control.cancelled, {}}).crc32();
         }
         Bytes header;
         le(header, 0x04034b50, 4);
@@ -524,7 +529,7 @@ void make_zip(AtomicOutput &output, const Plan &p, const Options &o, const Contr
         auto payload_start = output.position();
         Checksums sums;
         if (!m.directory) {
-            FileSource source(m, control);
+            auto source = member_source(m, control);
             std::unique_ptr<Sink> encrypted;
             Sink *target = &output;
             if (e.encrypted) {
@@ -535,8 +540,8 @@ void make_zip(AtomicOutput &output, const Plan &p, const Options &o, const Contr
                                  if (control.progress)
                                      control.progress(add64(done, read), p.source_size);
                              }};
-            sums = m.size ? stream_deflate(source, m.size, p.streams[i], *target, progress)
-                          : stream_copy(source, 0, *target, progress);
+            sums = m.size ? stream_deflate(*source, m.size, p.streams[i], *target, progress)
+                          : stream_copy(*source, 0, *target, progress);
             if (encrypted)
                 encrypted->finish();
             if (e.encrypted && o.encryption == "zipcrypto" && sums.crc32() != prior_crc)
@@ -715,11 +720,21 @@ Plan plan_archive(const Options &o, const Control &control) {
     control.check();
     validate(o);
     Plan p;
-    p.members = collect(o, control);
-    for (auto &m : p.members)
+    p.repacked_document = is_document(o);
+    p.members = p.repacked_document ? read_document(o, control) : collect(o, control);
+    std::set<std::string> document_names;
+    for (auto &m : p.members) {
+        if (p.repacked_document) {
+            safe_name(m.name);
+            if (!document_names.insert(name_key(m.name)).second)
+                throw Error("duplicate", m.name);
+        }
         p.source_size = add64(p.source_size, m.size);
+    }
     p.uses_tar = o.format.rfind("tar.", 0) == 0;
     p.stream_size = p.uses_tar ? tar_size(p) : p.source_size;
+    if (p.repacked_document)
+        p.source_size = fs::file_size(o.inputs[0]);
     if (!is_zip(o) && !is_seven(o) && !p.uses_tar &&
         (p.members.size() != 1 || p.members[0].directory))
         throw Error("single_file");
@@ -736,6 +751,7 @@ Plan plan_archive(const Options &o, const Control &control) {
     std::vector<EncodingPlan> best;
     std::uint64_t best_size = 0;
     long double best_error = std::numeric_limits<long double>::infinity();
+    std::uint64_t last_size = UINT64_MAX;
     for (int pass = 0; pass < 8; ++pass) {
         control.check();
         auto overhead = size_of(p, o) - raw_size(p);
@@ -747,7 +763,7 @@ Plan plan_archive(const Options &o, const Control &control) {
                 continue;
             auto share =
                 (is_zip(o) || is_seven(o))
-                    ? (p.source_size ? available * (static_cast<double>(n) / p.source_size) : 0)
+                    ? (p.stream_size ? available * (static_cast<double>(n) / p.stream_size) : 0)
                     : available;
             p.streams[i] = use_lzma(o) ? plan_lzma2(n, share, o.max_blocks, o.maximize, o.pure)
                                        : plan_deflate(n, share, o.max_blocks, o.maximize, o.pure);
@@ -759,11 +775,55 @@ Plan plan_archive(const Options &o, const Control &control) {
             best_size = size;
             best_error = error;
         }
-        if (o.maximize || o.pure)
+        if (o.maximize || o.pure || size == last_size || error == 0)
             break;
+        last_size = size;
     }
     p.streams = std::move(best);
     p.archive_size = best_size;
+    // Carry the whole-container residual into each stream, rather than rounding
+    // every proportional share independently. Re-evaluate encryption alignment,
+    // 7z VLI and ZIP64 overhead for every accepted change.
+    if (!o.maximize && !o.pure && p.streams.size() > 1) {
+        // Search a bounded working set of the largest adjustable streams, not
+        // N full-container traversals for an N-member archive. This limits the
+        // heuristic search effort, not the number or size of supported inputs.
+        std::vector<std::size_t> candidates(p.streams.size());
+        for (std::size_t i = 0; i < candidates.size(); ++i)
+            candidates[i] = i;
+        auto count = std::min<std::size_t>(64, candidates.size());
+        std::partial_sort(candidates.begin(), candidates.begin() + count, candidates.end(),
+                          [&](auto a, auto b) { return p.members[a].size > p.members[b].size; });
+        candidates.resize(count);
+        for (unsigned pass = 0; pass < 3; ++pass) {
+            bool improved = false;
+            for (auto i : candidates) {
+                control.check();
+                if (best_error == 0)
+                    break;
+                auto n = p.members[i].size;
+                if (!n)
+                    continue;
+                auto previous = p.streams[i];
+                double wanted = static_cast<double>(previous.packed_size) +
+                                desired - static_cast<double>(p.archive_size);
+                p.streams[i] = use_lzma(o)
+                                   ? plan_lzma2(n, wanted, o.max_blocks, false, false)
+                                   : plan_deflate(n, wanted, o.max_blocks, false, false);
+                auto size = size_of(p, o);
+                auto error = std::abs(static_cast<long double>(size) - desired);
+                if (error < best_error) {
+                    best_error = error;
+                    p.archive_size = size;
+                    improved = true;
+                } else {
+                    p.streams[i] = previous;
+                }
+            }
+            if (!improved)
+                break;
+        }
+    }
     if (p.archive_size > static_cast<std::uint64_t>(INT64_MAX))
         throw Error("size_overflow");
     if (o.max_output && p.archive_size > o.max_output)
@@ -827,6 +887,7 @@ std::string plan_json(const Plan &p, const Options &o, bool written) {
     else
         out << "null";
     out << ",\"uses_tar\":" << (p.uses_tar ? "true" : "false")
+        << ",\"repacked_document\":" << (p.repacked_document ? "true" : "false")
         << ",\"uses_zip64\":" << (p.uses_zip64 ? "true" : "false") << ",\"output\":\""
         << json_escape(utf8(o.output)) << "\",\"members\":[";
     for (std::size_t i = 0; i < p.members.size(); ++i) {
@@ -841,7 +902,8 @@ std::string plan_json(const Plan &p, const Options &o, bool written) {
             out << ',';
         auto &e = p.streams[i];
         out << "{\"literal_bits\":" << e.width << ",\"blocks\":" << e.blocks
-            << ",\"packed_bytes\":" << e.packed_size << '}';
+            << ",\"packed_bytes\":" << e.packed_size
+            << ",\"lower_width_blocks\":" << e.lower_blocks << '}';
     }
     out << "]}";
     return out.str();

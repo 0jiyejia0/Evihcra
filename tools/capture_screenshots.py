@@ -85,7 +85,7 @@ def main():
     saved = {}
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
-            for name in ("Theme", "English", "Accent"):
+            for name in ("Theme", "English", "Accent", "Language"):
                 try:
                     saved[name] = winreg.QueryValueEx(key, name)
                 except FileNotFoundError:
@@ -266,7 +266,7 @@ def main():
             assert resolved.parent == Path("C:/") and resolved.name.startswith("Evihcra-Demo-")
             shutil.rmtree(resolved)
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key_path) as key:
-            for name in ("Theme", "English", "Accent"):
+            for name in ("Theme", "English", "Accent", "Language"):
                 if name in saved:
                     value, kind = saved[name]
                     winreg.SetValueEx(key, name, 0, kind, value)

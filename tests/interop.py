@@ -104,7 +104,7 @@ def main():
     if samples_output:
         samples_output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix="evihcra-interop-") as temporary:
-        root = Path(temporary)
+        root = Path(temporary).resolve()
         source = root / "测试 data.bin"
         rng = random.Random(20261128)
         samples = [b"", b"\xff", bytes(range(256)) * 16, bytes(rng.randrange(256) for _ in range(65537))]

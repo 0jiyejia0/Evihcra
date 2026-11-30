@@ -357,7 +357,7 @@ def main():
     manifest_path = root / "distribution/manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if args.write_gitignore:
-        (root / ".gitignore").write_text(expected_gitignore(manifest), encoding="utf-8")
+        (root / ".gitignore").write_text(expected_gitignore(manifest), encoding="utf-8", newline="\n")
     sources = source_files(root, manifest)
     result = review(root, manifest, sources)
     result["version"] = (root / manifest["version_file"]).read_text().strip()
