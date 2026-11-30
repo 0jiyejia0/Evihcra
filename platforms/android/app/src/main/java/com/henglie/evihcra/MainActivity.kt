@@ -29,6 +29,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.CancellationException
 
 class WorkModel(application: Application) : AndroidViewModel(application) {
     private val context = application
@@ -47,8 +51,27 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
     var result by mutableStateOf<JSONObject?>(null)
     var message by mutableStateOf("")
     var export by mutableStateOf<File?>(null)
+    private val cancelled = AtomicBoolean(false)
     fun t(key: String) = Native.text(key, language)
     fun preferences() { prefs.edit().putString("language", language).putString("theme", theme).apply() }
+    fun changeLanguage(value: String) {
+        language = value
+        preferences()
+        result?.let {
+            message = if (it.optBoolean("ok")) t(if (it.optBoolean("written")) "done" else "planned")
+                      else t(it.optString("error", "filesystem"))
+        }
+    }
+    fun cancel() { cancelled.set(true); Native.cancel() }
+    private fun copyBytes(input: InputStream, output: OutputStream) {
+        val bytes = ByteArray(65536)
+        while (true) {
+            if (cancelled.get()) throw CancellationException(t("cancelled"))
+            val n = input.read(bytes)
+            if (n < 0) break
+            output.write(bytes, 0, n)
+        }
+    }
     private fun safeName(name: String) = name.takeIf { it.isNotBlank() && it != "." && it != ".." &&
         !it.contains('/') && !it.contains('\\') } ?: error(t("name"))
     private fun copy(document: DocumentFile, to: File) {
@@ -58,23 +81,26 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
         } else {
             context.contentResolver.openInputStream(document.uri).use { input ->
                 checkNotNull(input) { t("read") }
-                to.outputStream().use { input.copyTo(it, 65536) }
+                to.outputStream().use { copyBytes(input, it) }
             }
         }
     }
     fun add(uris: List<Uri>, tree: Boolean = false) {
         if (busy) return
+        cancelled.set(false)
         busy = true
         message = t("working")
         viewModelScope.launch {
             try {
                 val added = withContext(Dispatchers.IO) {
-                    uris.map { uri ->
+                    val owned = mutableListOf<File>()
+                    try { uris.map { uri ->
                         val doc = if (tree) DocumentFile.fromTreeUri(context, uri) else DocumentFile.fromSingleUri(context, uri)
                         checkNotNull(doc) { t("read") }
                         val parent = File(directory, UUID.randomUUID().toString()).apply { mkdirs() }
+                        owned += parent
                         File(parent, safeName(doc.name ?: "")).also { copy(doc, it) }
-                    }
+                    } } catch (e: Exception) { owned.forEach { it.deleteRecursively() }; throw e }
                 }
                 paths = paths + added
                 result = null
@@ -92,11 +118,13 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
         if (busy) return
         val ratio = target.toDoubleOrNull()
         if (ratio == null || !ratio.isFinite() || ratio <= 0) { message = t("number"); return }
+        cancelled.set(false)
         busy = true; message = t("working"); result = null
         val output = File(directory, "archive-${UUID.randomUUID()}.$format")
         viewModelScope.launch {
             try {
                 val response = withContext(Dispatchers.IO) {
+                    if (cancelled.get()) throw CancellationException(t("cancelled"))
                     Native.execute(paths.map { it.absolutePath }.toTypedArray(), output.absolutePath,
                         format, if (format == "7z") codec else "deflate", encryption,
                         password, ratio, maximum, write, language)
@@ -113,13 +141,14 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
         val output = export ?: return
         export = null
         if (uri == null) { output.delete(); return }
+        cancelled.set(false)
         busy = true
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "wt").use { sink ->
                         checkNotNull(sink) { t("write") }
-                        output.inputStream().use { it.copyTo(sink, 65536) }
+                        output.inputStream().use { copyBytes(it, sink) }
                     }
                 }
                 message = t("done")
@@ -129,7 +158,7 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
             } finally { output.delete(); busy = false }
         }
     }
-    override fun onCleared() { Native.cancel(); password = ""; super.onCleared() }
+    override fun onCleared() { cancel(); password = ""; super.onCleared() }
 }
 
 class MainActivity : ComponentActivity() {
@@ -166,7 +195,7 @@ class MainActivity : ComponentActivity() {
                 Column(modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Evihcra ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge)
-                    Choice(vm.t("language"), vm.language, languages, !vm.busy) { vm.language = it; vm.preferences() }
+                    Choice(vm.t("language"), vm.language, languages, !vm.busy) { vm.changeLanguage(it) }
                     Choice(vm.t("theme_label"), vm.theme, listOf("system", "light", "dark").map { it to vm.t(it) }, !vm.busy) { vm.theme = it; vm.preferences() }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { pick.launch(arrayOf("*/*")) }, enabled = !vm.busy) { Text(vm.t("add_files")) }
@@ -194,7 +223,7 @@ class MainActivity : ComponentActivity() {
                         OutlinedButton(onClick = { vm.run(false) }, enabled = !vm.busy && vm.paths.isNotEmpty()) { Text(vm.t("preview_short")) }
                         Button(onClick = { vm.run(true) }, enabled = !vm.busy && vm.paths.isNotEmpty()) { Text(vm.t("create")) }
                     }
-                    if (vm.busy) { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()); TextButton(onClick = { Native.cancel() }) { Text(vm.t("cancel")) } }
+                    if (vm.busy) { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()); TextButton(onClick = { vm.cancel() }) { Text(vm.t("cancel")) } }
                     Text(vm.message)
                     vm.result?.takeIf { it.optBoolean("ok") }?.let { result ->
                         Text("${vm.t("original_short")}: ${result.getLong("source_bytes")} B")

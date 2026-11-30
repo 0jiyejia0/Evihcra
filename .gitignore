@@ -51,10 +51,13 @@
 !/platforms/android/build.gradle.kts
 !/platforms/android/gradle.properties
 !/platforms/android/settings.gradle.kts
+!/tests/android_smoke.py
 !/tests/core_tests.cpp
+!/tests/gui_languages.py
 !/tests/gui_smoke.py
 !/tests/interop.py
 !/tests/localization.py
+!/tests/package_check.py
 !/tests/regression_011.py
 !/tests/streaming_limits.py
 !/third_party/checksums.json
@@ -63,6 +66,7 @@
 !/tools/capture_screenshots.py
 !/tools/distribution.py
 !/tools/generate_icon.py
+!/tools/package_macos.py
 !/介绍文章.md
 !/实验文件/demo-300.zip
 !/实验文件/notes.txt

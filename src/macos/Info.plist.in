@@ -4,6 +4,7 @@
 <key>CFBundleExecutable</key><string>Evihcra</string>
 <key>CFBundleIdentifier</key><string>com.henglie.evihcra</string>
 <key>CFBundleName</key><string>Evihcra</string>
+<key>CFBundleIconFile</key><string>AppIcon.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>@PROJECT_VERSION@</string>
 <key>CFBundleShortVersionString</key><string>@PROJECT_VERSION@</string>

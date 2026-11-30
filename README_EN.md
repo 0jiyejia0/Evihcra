@@ -9,12 +9,13 @@
 ## 📥 Download
 
 - [GitHub Releases · v0.1.0](https://github.com/Henglie/Evihcra/releases/tag/v0.1.0)
+- `0.1.1` is under package acceptance: integrated executable, Office documents, eight languages, macOS and Android. [macOS build status](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · Access code: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
 
-<p align="center"><img src="docs/images/main-en.png" width="96%" alt="Evihcra creates a ZIP archive at an actual ratio of 300.019%" /></p>
+<p align="center"><img src="docs/images/main-en.png" width="96%" alt="Evihcra creates a ZIP archive at a target ratio of 300%" /></p>
 
-**Version 0.1.0** · [Henglie/Evihcra](https://github.com/Henglie/Evihcra)
+**Version 0.1.1** · [Henglie/Evihcra](https://github.com/Henglie/Evihcra)
 
 ## ✨ What it does
 
@@ -24,7 +25,7 @@
 - Streams data and encryption with no default input, output, member-count or block-count cap; uses ZIP64 automatically when needed.
 - Writes ZIP, 7z, gzip, zlib, XZ and TAR combinations for folders.
 - Offers ZIP AES-256, legacy ZipCrypto and 7z AES-256 password protection.
-- Provides a native Win32 + GDI+ interface with Chinese/English, light/dark themes, an accent color, drag-and-drop and cancellation.
+- Provides a native Win32 + GDI+ interface with eight languages, light/dark themes, an accent color, drag-and-drop and cancellation.
 - Exposes planning, creation, JSON output and strict ratio tolerance through a CLI for scripts and AI tools.
 
 Use it to study encoding overhead, make archive test fixtures, or just drop in a few files and see how big they get. The extra disk space is very real. 😂
@@ -46,7 +47,7 @@ Source files are unchanged and existing outputs are never overwritten. Cancellat
 
 `300%` means roughly three times the original size. Yes, bigger is the point here. Container directories, checksums and encryption overhead count toward the final size. Empty folders add no source bytes; entirely empty input has no defined ratio.
 
-The screenshot is from a real run: **208,484 bytes** across three demo files produced a **625,491-byte** ZIP, an actual ratio of **300.019%**. Each extracted file matches its original content.
+The retained 0.1.0 demo uses **208,484 bytes** across three files and a **625,491-byte** ZIP, an actual ratio of **300.019%**. The improved 0.1.1 planner produces **625,452 bytes, exactly 300%**, for the same input. Both archives restore identical original file bytes.
 
 ![The three original demo files and the archive properties of demo-300.zip](docs/images/demo-result.png)
 
@@ -63,6 +64,7 @@ Not every percentage is exactly representable: code lengths and nonempty block c
 | gzip / zlib | One file | DEFLATE | None |
 | XZ | One file | LZMA2 | None |
 | tar.gz / tar.zlib / tar.xz | Multiple files and folders | TAR + corresponding codec | None |
+| docx / xlsx / pptx | One existing matching Office document | Internal ZIP part reencoding | None |
 
 Unicode filenames are supported. Choose a TAR combination for folder input to gzip, zlib or XZ. ZIP passwords currently require printable ASCII for interoperability; use **7z AES-256 for Unicode passwords**. ZipCrypto is weak legacy protection. 7z currently encrypts file data, leaving filenames visible; empty-only 7z archives cannot use data encryption.
 

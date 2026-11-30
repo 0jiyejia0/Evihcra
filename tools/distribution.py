@@ -271,7 +271,7 @@ def package_export(root, manifest, inventories, destination, version, self_encod
         directories.add(name)
         members = [stage, *sorted(stage.rglob("*"))]
         self_result = None
-        if target.startswith("windows-"):
+        if not target.startswith("linux-"):
             archive = destination / (name + ".zip")
             if self_encoder:
                 self_result = self_archive(self_encoder, stage, archive, "zip", wanted_bytes)

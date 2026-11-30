@@ -76,7 +76,7 @@ def main():
     exe, seven = args.exe.resolve(), args.sevenzip.resolve()
     cases = []
     with tempfile.TemporaryDirectory(prefix="evihcra-streaming-") as directory:
-        root = Path(directory)
+        root = Path(directory).resolve()
         active = []
         def call(command, inputs, output, *options, password=None, expected_error=None,
                  timeout=300, preexec=None):

@@ -31,7 +31,14 @@ android {
         debug { applicationIdSuffix = ".debug" }
         release { isMinifyEnabled = false }
     }
+    sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/brand/res"))
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("../../实验文件"))
 }
+val brandResources by tasks.registering(Copy::class) {
+    from(rootProject.file("../../src/windows/assets/icon.png")) { rename { "app_icon.png" } }
+    into(layout.buildDirectory.dir("generated/brand/res/drawable-nodpi"))
+}
+tasks.named("preBuild") { dependsOn(brandResources) }
 dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1")

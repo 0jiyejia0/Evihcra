@@ -171,11 +171,12 @@ int caption_width(int id, int minimum = 0) {
     HDC dc = GetDC(app.window);
     auto old = SelectObject(dc, app.appearance.font);
     auto caption = value(id);
-    SIZE size{};
-    GetTextExtentPoint32W(dc, caption.data(), static_cast<int>(caption.size()), &size);
+    RECT size{};
+    DrawTextW(dc, caption.data(), static_cast<int>(caption.size()), &size,
+              DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
     SelectObject(dc, old);
     ReleaseDC(app.window, dc);
-    return std::max(minimum, MulDiv(size.cx, 96, app.dpi) + 22);
+    return std::max(minimum, MulDiv(size.right - size.left, 96, app.dpi) + 22);
 }
 void refresh_enabled();
 void render_result();

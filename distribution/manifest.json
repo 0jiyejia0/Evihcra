@@ -11,7 +11,7 @@
       "实验文件/notes.txt", "实验文件/sample.bin", "实验文件/table.csv", "实验文件/demo-300.zip",
       "tools/build.ps1", "tools/generate_icon.py", "tools/capture_screenshots.py", "tools/distribution.py",
       "tests/core_tests.cpp", "tests/interop.py", "tests/gui_smoke.py", "tests/streaming_limits.py", "tests/regression_011.py",
-      "tools/build-android.ps1", "tests/localization.py",
+      "tools/build-android.ps1", "tools/package_macos.py", "tests/localization.py", "tests/gui_languages.py", "tests/android_smoke.py", "tests/package_check.py",
       "platforms/android/settings.gradle.kts", "platforms/android/build.gradle.kts", "platforms/android/gradle.properties", "platforms/android/app/build.gradle.kts"
     ],
     "trees": ["cmake", "include", "src", "third_party/mbedtls", "docs/images", ".github/workflows", "platforms/android/app/src"],
@@ -25,7 +25,7 @@
       "agent.md", "AGENTS.md", "PROGRESS.md", "发布清单.md", "docs/route.md", "docs/rar-research.md",
       "启动无限制Codex.ps1", "启动OpenCode.ps1"
     ],
-    "trees": ["参考资料", "docs/sources", "evidence", ".cache", "build", "dist", ".git", "platforms/android/.gradle", "platforms/android/build", "platforms/android/app/build", "platforms/android/app/.cxx"]
+    "trees": ["参考资料", "docs/sources", "evidence", ".cache", "build", "dist", ".git", "tests/__pycache__", "tools/__pycache__", "platforms/android/.gradle", "platforms/android/build", "platforms/android/app/build", "platforms/android/app/.cxx"]
   },
   "user_package": {
     "common": [
@@ -59,6 +59,9 @@
       ],
       "linux-x64-cli": [
         {"source": "build/linux-x64-release/evihcra-cli", "destination": "evihcra-cli"}
+      ],
+      "android-test": [
+        {"source": "platforms/android/app/build/outputs/apk/debug/app-debug.apk", "destination": "Evihcra-android-test.apk"}
       ]
     }
   },
