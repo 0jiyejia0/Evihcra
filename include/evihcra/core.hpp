@@ -48,6 +48,10 @@ struct EncodingPlan {
     std::uint64_t blocks = 1;
     std::uint64_t packed_size = 0;
     std::uint64_t lower_blocks = 0; // leading blocks use width-1, still all nonempty
+    // DEFLATE: trailing blocks carry the widest dynamic header (width 15 only).
+    // LZMA2: leading one-byte chunks are LZMA-coded instead of stored.
+    std::uint64_t fat_blocks = 0;
+    std::uint64_t xz_blocks = 1; // xz only; more than one switches the check to SHA-256
 };
 struct Plan {
     std::vector<Member> members;
@@ -70,12 +74,18 @@ Plan plan_archive(const Options &, const Control & = {});
 Plan create_archive(const Options &, const Control & = {});
 std::uint32_t crc32(const Bytes &);
 std::uint32_t adler32(const Bytes &);
+// wide=false keeps to the 0.1.1 templates (no fat headers, no LZMA-coded chunks).
 EncodingPlan plan_deflate(std::uint64_t, double desired_bytes, std::uint64_t cap, bool maximize,
-                          bool pure);
+                          bool pure, bool wide = true);
 EncodingPlan plan_lzma2(std::uint64_t, double desired_bytes, std::uint64_t cap, bool maximize,
-                        bool pure);
+                        bool pure, bool wide = true);
+// desired_bytes and xz_size() cover the whole .xz file, not only LZMA2 data.
+EncodingPlan plan_xz(std::uint64_t, double desired_bytes, std::uint64_t cap, bool maximize,
+                     bool pure);
+std::uint64_t xz_size(std::uint64_t, const EncodingPlan &);
 Bytes encode_deflate(const Bytes &, const EncodingPlan &, const Control & = {});
 Bytes encode_lzma2(const Bytes &, const EncodingPlan &, const Control & = {});
+Bytes encode_xz(const Bytes &, const EncodingPlan &, const Control & = {});
 std::string text(const std::string &key, const std::string &language = "zh");
 const std::vector<std::string> &languages();
 bool supported_language(const std::string &);

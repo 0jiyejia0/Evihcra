@@ -81,6 +81,8 @@ Checksums stream_copy(Source &, std::uint64_t size, Sink &, const Control &);
 Checksums stream_deflate(Source &, std::uint64_t size, const EncodingPlan &, Sink &,
                          const Control &);
 Checksums stream_lzma2(Source &, std::uint64_t size, const EncodingPlan &, Sink &, const Control &);
+// A complete .xz file: stream header, Blocks, Index and footer.
+Checksums stream_xz(Source &, std::uint64_t size, const EncodingPlan &, Sink &, const Control &);
 std::unique_ptr<Sink> zip_encrypt_sink(Sink &, const std::string &password,
                                        const std::string &method, std::uint32_t crc,
                                        const Control &);

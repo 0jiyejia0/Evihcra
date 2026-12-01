@@ -1,5 +1,12 @@
 # 更新记录
 
+## 未发布
+
+- “最大化”与超出原有上限的目标比例：DEFLATE 新增最宽动态表头（286 个字面量/长度码、30 个距离码、码长码全部 7 位、块结束符 15 位），每字节 2316 位，原始流渐近上限从约 17525% 提高到 28950%；7z LZMA2 改用 1 字节 LZMA 编码块，从约 400% 提高到 1200%；XZ 每字节一个 Block 并使用 SHA-256 校验，从约 400% 提高到约 6200%。
+- 目标比例在原模板可达范围内时，产物与 0.1.1 逐字节相同；JSON `streams` 增加 `fat_blocks` 和 `xz_blocks` 字段。
+- 已用 Python 3.8/3.13、7-Zip 24.09/26.02、p7zip 16.02、xz-utils 5.2/5.8、Info-ZIP、GNU gzip、pigz、busybox、toybox、libarchive 3.6/3.8、unar、Go、Java、.NET、Rust（miniz_oxide / zlib / zlib-ng / zlib-rs、zip、xz2、lzma-rust2、sevenz-rust）、Node.js、Perl 独立解码验证。Rust lzma-rs 0.3 不支持 XZ 的 SHA-256 校验，无法读取多 Block XZ。
+- XZ 的 Block 数受 Index 16 GiB 上限约束（约 86 亿个），超过后不再拆分，不会写出损坏的 Index。
+
 ## 0.1.1
 
 - 感谢 @mitian233 的原生 macOS 界面改进（PR #1）：紧凑布局、Finder 拖放及定位输出、真实处理进度、编辑菜单；修正 Office 重编码进度分母。接入时统一图标打包并补充原生工作流和密码清理回归。

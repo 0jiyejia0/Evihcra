@@ -222,9 +222,70 @@ def main():
         maximum = root / "maximum.zip"
         result = cli("create", [source], maximum, "--maximize", "--max-blocks", "4096")
         with zipfile.ZipFile(maximum) as archive:
-            assert archive.infolist()[0].compress_size == 717824
+            assert archive.infolist()[0].compress_size == 4096 * 2316 // 8
             assert archive.read(source.name) == source.read_bytes()
         cases.append({"case": "maximum/reference-4096", "archive_bytes": maximum.stat().st_size})
+
+        # Fat headers, LZMA-coded chunks and SHA-256 xz Blocks, at the maximum and
+        # at exact targets past the lean templates' reach.
+        def xz_blocks(blob):
+            assert blob[:6] == b"\xfd7zXZ\0" and blob[-2:] == b"YZ"
+            backward = (struct.unpack_from("<I", blob, len(blob) - 8)[0] + 1) * 4
+            index = blob[len(blob) - 12 - backward:len(blob) - 12]
+            count, shift, at = 0, 0, 1
+            while True:
+                count |= (index[at] & 127) << shift
+                shift += 7
+                at += 1
+                if index[at - 1] < 128:
+                    return blob[7], count
+
+        for payload in (samples[1], samples[2], samples[3][:3000]):
+            source.write_bytes(payload)
+            for fmt, codec, options in [("zip", "deflate", ["--maximize"]), ("zip", "deflate", ["--target", "25000"]),
+                                        ("gzip", "deflate", ["--maximize"]), ("zlib", "deflate", ["--target", "20000"]),
+                                        ("7z", "deflate", ["--maximize"]), ("7z", "lzma2", ["--maximize"]),
+                                        ("7z", "lzma2", ["--target", "1000"]), ("xz", "lzma2", ["--maximize"]),
+                                        ("xz", "lzma2", ["--target", "900"]), ("xz", "lzma2", ["--target", "4000"])]:
+                dest = root / f"wide-{len(payload)}-{codec}-{options[-1]}.{fmt}"
+                result = cli("create", [source], dest, "--format", fmt, "--codec", codec, *options)
+                blob = dest.read_bytes()
+                assert len(blob) == result["archive_bytes"]
+                stream = result["streams"][0]
+                if options[0] == "--target" and len(payload) > 100:
+                    assert abs(result["error_percentage_points"]) * len(payload) / 100 <= 4, result
+                if fmt == "zip":
+                    with zipfile.ZipFile(dest) as archive:
+                        assert archive.read(source.name) == payload
+                        name_size, extra_size = struct.unpack_from("<HH", blob, 26)
+                        info = archive.infolist()[0]
+                        raw = blob[30 + name_size + extra_size:30 + name_size + extra_size + info.compress_size]
+                        assert inspect_deflate(raw, payload) == stream["blocks"]
+                elif fmt == "gzip":
+                    assert gzip.decompress(blob) == payload and inspect_deflate(blob[10:-8], payload) == stream["blocks"]
+                elif fmt == "zlib":
+                    assert zlib.decompress(blob) == payload and inspect_deflate(blob[2:-4], payload) == stream["blocks"]
+                elif fmt == "xz":
+                    assert lzma.decompress(blob) == payload
+                    check, blocks = xz_blocks(blob)
+                    assert blocks == stream["xz_blocks"] and check == (0x0a if blocks > 1 else 0x01)
+                    if blocks > 1:
+                        corrupt = bytearray(blob)
+                        corrupt[12 + 12 + 16] ^= 1  # first Block's SHA-256 after 1-byte LZMA2 data and padding
+                        try:
+                            lzma.decompress(bytes(corrupt))
+                        except lzma.LZMAError:
+                            pass
+                        else:
+                            raise AssertionError("SHA-256 Block check not verified")
+                if options[0] == "--maximize":
+                    assert stream["fat_blocks"] == stream["blocks"] == len(payload)
+                assert (unpack7(dest) / source.name).read_bytes() == payload if fmt not in ("gzip", "zlib", "xz") else True
+                if fmt in ("gzip", "xz"):
+                    out = unpack7(dest)
+                    assert [p.read_bytes() for p in out.iterdir()] == [payload]
+                cases.append({"case": f"wide/{fmt}/{codec}/{' '.join(options)}/{len(payload)}",
+                              "archive_bytes": len(blob), "ratio": result["ratio_percent"]})
         # Decoder failures must actually be detected (CRC corruption injection).
         corrupt = bytearray((root / "normal-2.gzip").read_bytes())
         corrupt[-8] ^= 1
