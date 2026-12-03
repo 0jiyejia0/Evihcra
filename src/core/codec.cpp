@@ -1068,16 +1068,16 @@ EncodingPlan plan_gzip(std::uint64_t n, double desired, std::uint64_t cap, bool 
         }
     };
     auto guess = bounded_count((wanted - static_cast<long double>(best_bytes)) / 20.5L, 1, max_m);
-    auto start_m = guess > 2 ? guess - 2 : 1;
-    auto end_m = std::min(max_m, guess + 2);
+    auto start_m = guess > 64 ? guess - 64 : 1;
+    auto end_m = std::min(max_m, guess + 64);
     auto try_members = [&](std::uint64_t m) {
         if (m == n) {
             consider(EncodingPlan{15, n, mul64(GzipSoloDeflate, n), 0, n, 1, 0, n});
             return;
         }
+        auto solo_total = mul64(GzipSoloMember, m);
+        auto rem = static_cast<double>(wanted - static_cast<long double>(solo_total)) - 18.0;
         try {
-            auto solo_total = mul64(GzipSoloMember, m);
-            auto rem = static_cast<double>(wanted - static_cast<long double>(solo_total)) - 18.0;
             auto tail = plan_deflate(n - m, rem, maxk - m, false, false, true);
             consider(EncodingPlan{tail.width, add64(m, tail.blocks),
                                   add64(mul64(GzipSoloDeflate, m), tail.packed_size),
