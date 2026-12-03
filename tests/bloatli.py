@@ -64,7 +64,7 @@ def main():
                 if name == 'alphabet' and level == 11:
                     highest = archive.read_bytes()
                 if not data:
-                    assert archive.read_bytes() == b'\x06'
+                    assert archive.read_bytes() == (b'\x81\x01' if level >= 10 else b'\x06')
                 restored.unlink()
                 archive.unlink()
             assert sizes == sorted(sizes), (name, sizes)
@@ -72,7 +72,15 @@ def main():
                 assert sizes[10:] == [961, 961]  # WBITS=17 adds six header bits
             if name == 'alphabet':
                 assert len(set(sizes)) == 12
-                assert sizes[8:] == [2568705, 3065048, 3931649, 3936208]
+                assert sizes[8:] == [2568705, 3065048, 3931650, 3936208]
+        # A separate stream terminator crosses a byte boundary only at residues 0 and 7.
+        for n in range(1, 9):
+            src.write_bytes(b'\x05' * n)
+            for opts, terminal in (([], 2), (['--max-blocks', str(n)], 0)):
+                cli('create', src, '-o', archive, '-Z', *opts)
+                assert archive.stat().st_size == (7 + n * 7679 + terminal + 7) // 8
+                assert cli('test', archive)['decoded_bytes'] == n
+                archive.unlink()
         src.write_bytes(b'\x05')
         for size in (960, 961):
             cli('create', src, '-o', archive, '-Z', '--target', str(size * 100), '--tolerance', '0')

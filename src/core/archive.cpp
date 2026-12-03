@@ -810,7 +810,9 @@ Plan plan_archive(const Options &o, const Control &control) {
                     if (o.max_output && base.packed_size > o.max_output)
                         throw Error("output_budget");
                     auto source = wrapper_source(p, control);
-                    base = plan_bloatli_dictionary(*source, n, base, wanted, o.maximize, control);
+                    base = plan_bloatli_dictionary(*source, n, base, wanted, o.maximize,
+                                                   !o.max_blocks || base.blocks < o.max_blocks,
+                                                   control);
                 }
                 p.streams[i] = base;
                 continue;

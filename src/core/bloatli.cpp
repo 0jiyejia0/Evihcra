@@ -6,6 +6,8 @@
 
 namespace evihcra {
 namespace {
+// Maximize without skipped metadata, zero-output copies or unqueried optional
+// trees. The only zero-output block allowed is the stream's unique end marker.
 // RFC 7932. A wide meta-block contains one insertion and one literal. Both
 // trees are used. The required distance tree is a singleton with default
 // distance parameters. There are no context maps or block-type switches.
@@ -347,19 +349,42 @@ EncodingPlan br_plan(std::uint64_t n, std::uint64_t wide, std::uint64_t compact,
     plan.bloatli_full_trees = full_trees && wide != 0;
     return plan;
 }
+
+// A compressed last block and a non-last one have the same header length.
+// Only use a separate two-bit terminator when it improves the rounded size.
+EncodingPlan br_finish(EncodingPlan plan, unsigned tail, bool allow_marker, bool maximize,
+                       double desired) {
+    if (allow_marker && plan.bloatli_full_trees && (tail == 0 || tail == 7) &&
+        (maximize || static_cast<long double>(desired) - plan.packed_size > 0.5L)) {
+        plan.packed_size = add64(plan.packed_size, 1);
+        plan.bloatli_end_marker = true;
+    }
+    return plan;
+}
 } // namespace
 
 EncodingPlan plan_bloatli(std::uint64_t n, double desired, std::uint64_t cap, bool maximize,
                           bool pure, bool full_trees) {
-    if (!n)
-        return {0, 1, 1, 0, 0};
+    if (!n) {
+        EncodingPlan empty{0, 1, 1, 0, 0};
+        if (maximize && full_trees) {
+            empty.bloatli_window = 17;
+            empty.packed_size = 2;
+        }
+        return empty;
+    }
     auto limit = cap ? std::min(n, cap) : n;
     auto least = br_ceil(n, BrMaxBlock);
     if (limit < least)
         throw Error("block_limit");
     auto max_wide = limit - br_ceil(n - limit, BrMaxBlock - 1);
+    auto candidate_for = [&](std::uint64_t wide, std::uint64_t compact, unsigned window) {
+        unsigned tail;
+        auto plan = br_plan(n, wide, compact, full_trees, window, &tail);
+        return br_finish(plan, tail, !cap || plan.blocks < cap, maximize, desired);
+    };
     if (maximize)
-        return br_plan(n, max_wide, limit - max_wide, full_trees, 17);
+        return candidate_for(max_wide, limit - max_wide, 17);
     auto best = br_plan(n, 0, least, full_trees);
     long double target = desired;
     if (pure || target <= best.packed_size)
@@ -386,7 +411,7 @@ EncodingPlan plan_bloatli(std::uint64_t n, double desired, std::uint64_t cap, bo
     auto consider = [&](std::uint64_t wide, std::uint64_t compact) {
         try {
             for (unsigned window : {16u, 17u}) {
-                auto candidate = br_plan(n, wide, compact, full_trees, window);
+                auto candidate = candidate_for(wide, compact, window);
                 if (std::abs(static_cast<long double>(candidate.packed_size) - target) <
                     std::abs(static_cast<long double>(best.packed_size) - target))
                     best = candidate;
@@ -418,7 +443,8 @@ EncodingPlan plan_bloatli(std::uint64_t n, double desired, std::uint64_t cap, bo
 }
 
 EncodingPlan plan_bloatli_dictionary(Source &source, std::uint64_t n, EncodingPlan base,
-                                     double desired, bool maximize, const Control &control) {
+                                     double desired, bool maximize, bool allow_marker,
+                                     const Control &control) {
     struct Candidate {
         EncodingPlan plan;
         unsigned tail = 0;
@@ -450,9 +476,11 @@ EncodingPlan plan_bloatli_dictionary(Source &source, std::uint64_t n, EncodingPl
     };
     auto best_plan = [&] {
         auto best = base;
-        for (const auto &c : candidates)
-            if (better(c.plan.packed_size, best.packed_size))
-                best = c.plan;
+        for (const auto &c : candidates) {
+            auto finished = br_finish(c.plan, c.tail, allow_marker, maximize, desired);
+            if (better(finished.packed_size, best.packed_size))
+                best = finished;
+        }
         return best;
     };
     const auto &refs = br_references();
@@ -505,7 +533,7 @@ Checksums stream_bloatli(Source &source, std::uint64_t n, const EncodingPlan &pl
         if (wide > plan.blocks || wide > n)
             throw Error("internal");
         BrCompactGroups groups(n - wide, plan.blocks - wide);
-        auto remaining = plan.blocks;
+        auto remaining = add64(plan.blocks, plan.bloatli_end_marker);
         auto emit_compact = [&](unsigned size) {
             control.check();
             br_compact(writer, reader, size, --remaining == 0);
@@ -536,6 +564,8 @@ Checksums stream_bloatli(Source &source, std::uint64_t n, const EncodingPlan &pl
         }
         if (dictionary_left)
             throw Error("source_changed");
+        if (plan.bloatli_end_marker)
+            writer.put(3, 2);
     }
     if (writer.finish() != plan.packed_size)
         throw Error("internal");
