@@ -68,9 +68,16 @@ def main():
                 restored.unlink()
                 archive.unlink()
             assert sizes == sorted(sizes), (name, sizes)
+            if name == 'one':
+                assert sizes[10:] == [961, 961]  # WBITS=17 adds six header bits
             if name == 'alphabet':
                 assert len(set(sizes)) == 12
-                assert sizes[8:] == [2568705, 3064997, 3931649, 3936157]
+                assert sizes[8:] == [2568705, 3065048, 3931649, 3936208]
+        src.write_bytes(b'\x05')
+        for size in (960, 961):
+            cli('create', src, '-o', archive, '-Z', '--target', str(size * 100), '--tolerance', '0')
+            assert archive.stat().st_size == size
+            archive.unlink()
         src.write_bytes(bytes(range(256)) * 16)
         for flags in ([], ['-Z'], ['--best'], ['--quality=11'], ['--codec', 'bloatli', '--level', '11']):
             cli('create', src, '-o', archive, *flags)
@@ -88,23 +95,24 @@ def main():
         cli('create', src, '-o', archive, '-9', '--target', '70000', '--tolerance', '0')
         assert archive.stat().st_size == 700 * src.stat().st_size
         archive.unlink()
-        # A compact prefix brings the dictionary references across the 16-bit window boundary.
-        boundary = b'\xd7' * 65550
-        src.write_bytes(boundary)
-        for quality in (9, 11):
-            flags = ['-q', str(quality), '--max-blocks', '48']
-            planned = cli('plan', src, '-o', archive, *flags)
-            actual = cli('create', src, '-o', archive, *flags)
-            assert planned['archive_bytes'] == actual['archive_bytes'] == archive.stat().st_size
-            assert actual['streams'][0]['dictionary_blocks'] == 47
-            cli('decompress', archive, '-o', restored)
-            assert restored.read_bytes() == boundary
-            if google:
-                assert subprocess.check_output([google, '-dc', archive]) == boundary
-            if go:
-                subprocess.run([go, archive, src], check=True, stdout=subprocess.DEVNULL)
-            restored.unlink()
-            archive.unlink()
+        # Exercise both the seven-bit header and a larger dictionary window.
+        for boundary, mask, code in ((b'\xd7' * 65550, 127, 1), (b'A' * 300000, 15, 5)):
+            src.write_bytes(boundary)
+            for quality in (9, 11):
+                flags = ['-q', str(quality), '--max-blocks', '48']
+                planned = cli('plan', src, '-o', archive, *flags)
+                actual = cli('create', src, '-o', archive, *flags)
+                assert planned['archive_bytes'] == actual['archive_bytes'] == archive.stat().st_size
+                assert actual['streams'][0]['dictionary_blocks'] == 47
+                assert archive.read_bytes()[0] & mask == code  # WBITS=17 or 19
+                cli('decompress', archive, '-o', restored)
+                assert restored.read_bytes() == boundary
+                if google:
+                    assert subprocess.check_output([google, '-dc', archive]) == boundary
+                if go:
+                    subprocess.run([go, archive, src], check=True, stdout=subprocess.DEVNULL)
+                restored.unlink()
+                archive.unlink()
         # A decoder must flush pending output even when the last input buffer is exhausted.
         large = bytes(range(256)) * 1400
         src.write_bytes(large)

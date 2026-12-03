@@ -1,5 +1,7 @@
 // Bloatli: deliberately expansive RFC 7932 encoding.
 #include "codec_io.hpp"
+#include "common/dictionary.h"
+#include "common/transform.h"
 #include <cmath>
 
 namespace evihcra {
@@ -127,59 +129,68 @@ struct BrDictionaryRef {
     unsigned word_id, length;
 };
 
-// Derived from RFC 7932 Appendices A and B. For each output byte retain
-// the largest word_id among the unadorned trims that leave exactly one
-// byte. A zero length selects the literal path. The decoder uses only its
-// built-in dictionary; the encoder needs no copy of that dictionary.
-constexpr BrDictionaryRef BrRefs[256] = {
-    {57340, 8},  {57339, 8},  {50169, 8},  {57342, 8},  {50157, 8},  {0, 0},      {0, 0},
-    {57343, 8},  {57341, 8},  {83807, 7},  {129641, 6}, {0, 0},      {0, 0},      {80487, 6},
-    {0, 0},      {57328, 8},  {57331, 8},  {0, 0},      {0, 0},      {0, 0},      {0, 0},
-    {0, 0},      {0, 0},      {57330, 8},  {57333, 8},  {0, 0},      {0, 0},      {0, 0},
-    {0, 0},      {0, 0},      {0, 0},      {57332, 8},  {129631, 6}, {116222, 7}, {129585, 6},
-    {115754, 7}, {49343, 8},  {27266, 4},  {129440, 6}, {116224, 7}, {116571, 7}, {129491, 6},
-    {82709, 7},  {35491, 5},  {129477, 6}, {129633, 6}, {129630, 6}, {116623, 7}, {129625, 6},
-    {129504, 6}, {129617, 6}, {129363, 6}, {27508, 4},  {129593, 6}, {27499, 4},  {27498, 4},
-    {43569, 5},  {35415, 5},  {129635, 6}, {116608, 7}, {129644, 6}, {129605, 6}, {129642, 6},
-    {116536, 7}, {0, 0},      {129552, 6}, {129614, 6}, {129575, 6}, {129495, 6}, {129331, 6},
-    {129485, 6}, {129238, 6}, {129437, 6}, {129624, 6}, {116529, 7}, {116473, 7}, {129134, 6},
-    {129589, 6}, {129534, 6}, {129620, 6}, {129611, 6}, {0, 0},      {129286, 6}, {129615, 6},
-    {129531, 6}, {129439, 6}, {116620, 7}, {116618, 7}, {0, 0},      {116530, 7}, {27297, 4},
-    {116176, 7}, {116573, 7}, {114977, 7}, {0, 0},      {129542, 6}, {0, 0},      {130800, 6},
-    {130810, 6}, {130814, 6}, {130767, 6}, {130813, 6}, {130805, 6}, {130783, 6}, {130808, 6},
-    {130721, 6}, {130910, 6}, {129602, 6}, {130803, 6}, {130791, 6}, {130761, 6}, {130774, 6},
-    {130804, 6}, {130738, 6}, {130766, 6}, {130797, 6}, {130809, 6}, {130811, 6}, {130788, 6},
-    {129636, 6}, {83814, 7},  {129146, 6}, {81634, 6},  {116566, 7}, {129561, 6}, {129496, 6},
-    {0, 0},      {0, 0},      {81798, 6},  {81859, 6},  {81721, 6},  {81910, 6},  {81916, 6},
-    {81914, 6},  {81913, 6},  {81899, 6},  {81873, 6},  {81843, 6},  {81880, 6},  {81784, 6},
-    {81295, 6},  {81494, 6},  {81483, 6},  {81779, 6},  {81698, 6},  {81480, 6},  {81440, 6},
-    {81269, 6},  {81467, 6},  {81756, 6},  {81284, 6},  {81796, 6},  {81287, 6},  {81430, 6},
-    {81470, 6},  {81435, 6},  {81759, 6},  {81488, 6},  {81726, 6},  {81436, 6},  {83862, 7},
-    {83954, 7},  {81448, 6},  {81493, 6},  {81323, 6},  {81485, 6},  {81465, 6},  {81903, 6},
-    {81919, 6},  {81891, 6},  {81906, 6},  {81850, 6},  {81786, 6},  {81852, 6},  {81790, 6},
-    {81912, 6},  {81844, 6},  {81918, 6},  {81794, 6},  {81909, 6},  {81735, 6},  {81874, 6},
-    {81831, 6},  {81823, 6},  {81791, 6},  {81911, 6},  {81704, 6},  {81676, 6},  {81731, 6},
-    {81482, 6},  {81764, 6},  {81746, 6},  {0, 0},      {0, 0},      {0, 0},      {130796, 6},
-    {61223, 9},  {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},
-    {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},      {130886, 6}, {130887, 6},
-    {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},      {66325, 10}, {131071, 6},
-    {131070, 6}, {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},
-    {130950, 6}, {0, 0},      {24079, 4},  {0, 0},      {130639, 6}, {130646, 6}, {130644, 6},
-    {130645, 6}, {130631, 6}, {130636, 6}, {0, 0},      {0, 0},      {27399, 4},  {61228, 9},
-    {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},
-    {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},      {0, 0},
-    {0, 0},      {0, 0},      {0, 0},      {57335, 8},
+// Within each copy-length cost class, the largest word_id maximizes the
+// distance suffix. A ten-byte word also consumes one copy-length bit.
+struct BrReferences {
+    BrDictionaryRef farthest{}, length10{};
 };
+
+const std::array<BrReferences, 256> &br_references() {
+    static const auto refs = [] {
+        std::array<BrReferences, 256> result{};
+        const auto *dict = BrotliGetDictionary();
+        const auto *transforms = BrotliGetTransforms();
+        for (unsigned t = 0; t < transforms->num_transforms; ++t) {
+            if (*BROTLI_TRANSFORM_PREFIX(transforms, t) || *BROTLI_TRANSFORM_SUFFIX(transforms, t))
+                continue;
+            auto type = BROTLI_TRANSFORM_TYPE(transforms, t);
+            bool first = type >= BROTLI_TRANSFORM_OMIT_FIRST_3 &&
+                         type <= BROTLI_TRANSFORM_OMIT_FIRST_9;
+            bool last = type >= BROTLI_TRANSFORM_OMIT_LAST_3 &&
+                        type <= BROTLI_TRANSFORM_OMIT_LAST_9;
+            if (!first && !last)
+                continue;
+            unsigned length = 4 + type - (first ? BROTLI_TRANSFORM_OMIT_FIRST_3
+                                                : BROTLI_TRANSFORM_OMIT_LAST_3);
+            unsigned count = 1u << dict->size_bits_by_length[length];
+            auto words = dict->data + dict->offsets_by_length[length];
+            for (unsigned j = 0; j < count; ++j) {
+                auto byte = words[j * length + (first ? length - 1 : 0)];
+                BrDictionaryRef ref{t * count + j, length};
+                auto &choices = result[byte];
+                if (ref.word_id > choices.farthest.word_id)
+                    choices.farthest = ref;
+                if (length == 10 && ref.word_id > choices.length10.word_id)
+                    choices.length10 = ref;
+            }
+        }
+        return result;
+    }();
+    return refs;
+}
+
+unsigned br_window_limit(unsigned window) {
+    return (1u << window) - 16;
+}
+
+// RFC 7932 section 9.1. WBITS=17 has the longest header and the largest
+// window among the seven-bit encodings. Larger windows use four bits.
+Code br_window_code(unsigned window) {
+    if (window == 16)
+        return {0, 1};
+    if (window == 17)
+        return {1, 7};
+    return {2 * (window - 17) + 1, 4};
+}
 
 struct BrDistance {
     unsigned symbol, extra, width;
 };
 
-BrDistance br_dictionary_distance(const BrDictionaryRef &ref, std::uint64_t position) {
+BrDistance br_dictionary_distance(const BrDictionaryRef &ref, unsigned history) {
     // All selected references use a distance beyond the direct codes.
     // Invert the postfix-distance formula in RFC 7932 section 4.
-    unsigned distance =
-        static_cast<unsigned>(std::min<std::uint64_t>(position, 65520)) + 1 + ref.word_id;
+    unsigned distance = history + 1 + ref.word_id;
     unsigned adjusted = ((distance - 121) >> 3) + 4;
     unsigned width = 1;
     while ((4u << width) <= adjusted)
@@ -187,6 +198,26 @@ BrDistance br_dictionary_distance(const BrDictionaryRef &ref, std::uint64_t posi
     unsigned half = (adjusted >> width) - 2;
     unsigned group = 2 * (width - 1) + half;
     return {136 + 8 * group + ((distance - 121) & 7), adjusted - ((2 + half) << width), width};
+}
+
+struct BrMatch {
+    BrDictionaryRef ref;
+    BrDistance distance;
+    unsigned extra_bits() const {
+        return distance.width + (ref.length == 10);
+    }
+};
+
+BrMatch br_match(const BrReferences &choices, std::uint64_t position, unsigned window) {
+    auto history = static_cast<unsigned>(std::min<std::uint64_t>(position, br_window_limit(window)));
+    BrMatch best{choices.farthest, br_dictionary_distance(choices.farthest, history)};
+    // Keep the original reference sequence as a candidate for explicit targets.
+    if (window != 16 && choices.length10.length && best.ref.length != 10) {
+        BrMatch alt{choices.length10, br_dictionary_distance(choices.length10, history)};
+        if (alt.extra_bits() > best.extra_bits())
+            best = alt;
+    }
+    return best;
 }
 
 struct BrTreeCode {
@@ -284,10 +315,10 @@ struct BrCompactGroups {
 };
 
 EncodingPlan br_plan(std::uint64_t n, std::uint64_t wide, std::uint64_t compact, bool full_trees,
-                     unsigned *tail_bits = nullptr) {
+                     unsigned window = 16, unsigned *tail_bits = nullptr) {
     BrCompactGroups groups(n - wide, compact);
     std::uint64_t bytes = n - wide;
-    unsigned remainder = 1; // WBITS=16
+    unsigned remainder = br_window_code(window).size;
     auto bits = [&](std::uint64_t count, unsigned width) {
         bytes = add64(bytes, mul64(count / 8, width));
         auto tail = remainder + static_cast<unsigned>(count % 8) * width;
@@ -306,6 +337,7 @@ EncodingPlan br_plan(std::uint64_t n, std::uint64_t wide, std::uint64_t compact,
         *tail_bits = remainder;
     unsigned literal_width = wide == n ? 15u : (wide ? 0u : 8u);
     EncodingPlan plan;
+    plan.bloatli_window = window;
     plan.width = literal_width;
     plan.blocks = wide + compact;
     plan.packed_size = add64(bytes, remainder != 0);
@@ -327,7 +359,7 @@ EncodingPlan plan_bloatli(std::uint64_t n, double desired, std::uint64_t cap, bo
         throw Error("block_limit");
     auto max_wide = limit - br_ceil(n - limit, BrMaxBlock - 1);
     if (maximize)
-        return br_plan(n, max_wide, limit - max_wide, full_trees);
+        return br_plan(n, max_wide, limit - max_wide, full_trees, 17);
     auto best = br_plan(n, 0, least, full_trees);
     long double target = desired;
     if (pure || target <= best.packed_size)
@@ -353,10 +385,12 @@ EncodingPlan plan_bloatli(std::uint64_t n, double desired, std::uint64_t cap, bo
     };
     auto consider = [&](std::uint64_t wide, std::uint64_t compact) {
         try {
-            auto candidate = br_plan(n, wide, compact, full_trees);
-            if (std::abs(static_cast<long double>(candidate.packed_size) - target) <
-                std::abs(static_cast<long double>(best.packed_size) - target))
-                best = candidate;
+            for (unsigned window : {16u, 17u}) {
+                auto candidate = br_plan(n, wide, compact, full_trees, window);
+                if (std::abs(static_cast<long double>(candidate.packed_size) - target) <
+                    std::abs(static_cast<long double>(best.packed_size) - target))
+                    best = candidate;
+            }
         } catch (const Error &e) {
             if (e.key != "size_overflow")
                 throw;
@@ -385,44 +419,85 @@ EncodingPlan plan_bloatli(std::uint64_t n, double desired, std::uint64_t cap, bo
 
 EncodingPlan plan_bloatli_dictionary(Source &source, std::uint64_t n, EncodingPlan base,
                                      double desired, bool maximize, const Control &control) {
-    unsigned tail = 0;
-    br_plan(n, base.fat_blocks, base.blocks - base.fat_blocks, base.bloatli_full_trees, &tail);
-    // With three full tables both block kinds have equal fixed costs.
+    struct Candidate {
+        EncodingPlan plan;
+        unsigned tail = 0;
+        bool done = false;
+    };
+    std::vector<Candidate> candidates;
+    auto add_window = [&](unsigned window) {
+        Candidate c;
+        c.plan = br_plan(n, base.fat_blocks, base.blocks - base.fat_blocks,
+                         base.bloatli_full_trees, window, &c.tail);
+        candidates.push_back(c);
+    };
+    if (!maximize)
+        add_window(16);
+    add_window(17);
+    // Distance widths never decrease with history. Among four-bit headers
+    // the smallest window covering the input ties WBITS=24, or use 24.
+    if (n - 1 > br_window_limit(17)) {
+        unsigned window = 18;
+        while (window < 24 && n - 1 > br_window_limit(window))
+            ++window;
+        add_window(window);
+    }
+    auto better = [&](std::uint64_t a, std::uint64_t b) {
+        if (maximize)
+            return a > b;
+        return std::abs(static_cast<long double>(a) - desired) <
+               std::abs(static_cast<long double>(b) - desired);
+    };
+    auto best_plan = [&] {
+        auto best = base;
+        for (const auto &c : candidates)
+            if (better(c.plan.packed_size, best.packed_size))
+                best = c.plan;
+        return best;
+    };
+    const auto &refs = br_references();
     unsigned fixed_extra = base.bloatli_full_trees ? 0 : BrDictionaryBits - BrWideBits;
-    auto whole = base.packed_size - (tail != 0);
     const auto first = n - base.fat_blocks;
     Reader reader(source, n, control);
     std::uint64_t position = 0;
     while (auto count = reader.available()) {
         auto skip = first > position ? std::min<std::uint64_t>(first - position, count) : 0;
         for (std::size_t i = static_cast<std::size_t>(skip); i < count; ++i) {
-            const auto &ref = BrRefs[reader.data()[i]];
-            if (!ref.length)
+            const auto &choices = refs[reader.data()[i]];
+            if (!choices.farthest.length)
                 continue;
-            auto distance = br_dictionary_distance(ref, position + i);
-            auto bits = tail + fixed_extra + distance.width + (ref.length == 10);
-            auto floor = add64(whole, bits / 8);
-            auto next = add64(floor, bits % 8 != 0);
-            if (!maximize && std::abs(static_cast<long double>(next) - desired) >=
-                                 std::abs(static_cast<long double>(base.packed_size) - desired))
-                return base; // later qualifying blocks only add more bytes
-            whole = floor;
-            tail = bits % 8;
-            base.packed_size = next;
-            ++base.bloatli_dictionary_blocks;
+            for (auto &c : candidates) {
+                if (c.done)
+                    continue;
+                auto match = br_match(choices, position + i, c.plan.bloatli_window);
+                auto bits = c.tail + fixed_extra + match.extra_bits();
+                auto next = add64(c.plan.packed_size - (c.tail != 0), (bits + 7) / 8);
+                if (!maximize && !better(next, c.plan.packed_size)) {
+                    c.done = true;
+                    continue;
+                }
+                c.tail = bits % 8;
+                c.plan.packed_size = next;
+                ++c.plan.bloatli_dictionary_blocks;
+                if (!maximize && next == desired)
+                    return c.plan;
+            }
+            if (!maximize && std::all_of(candidates.begin(), candidates.end(),
+                                         [](const Candidate &c) { return c.done; }))
+                return best_plan();
         }
         position += count;
         reader.consume(count);
     }
     reader.finish();
-    return base;
+    return best_plan();
 }
 
 Checksums stream_bloatli(Source &source, std::uint64_t n, const EncodingPlan &plan, Sink &output,
                          const Control &control) {
     Reader reader(source, n, control);
     BitWriter writer(output);
-    writer.put(0, 1); // 16-bit window; no history is referenced
+    writer.put(br_window_code(plan.bloatli_window));
     if (!n) {
         writer.put(3, 2); // the single required, final empty meta-block
     } else {
@@ -447,12 +522,11 @@ Checksums stream_bloatli(Source &source, std::uint64_t n, const EncodingPlan &pl
             if (!reader.available())
                 throw Error("source_changed");
             auto byte = reader.data()[0];
-            const auto &ref = BrRefs[byte];
-            bool dictionary = dictionary_left && ref.length;
+            bool dictionary = dictionary_left && br_references()[byte].farthest.length;
             br_header(writer, 1, --remaining == 0, dictionary || plan.bloatli_full_trees);
             if (dictionary) {
-                auto distance = br_dictionary_distance(ref, n - wide + i);
-                br_dictionary_body(writer, ref, distance, plan.bloatli_full_trees);
+                auto match = br_match(br_references()[byte], n - wide + i, plan.bloatli_window);
+                br_dictionary_body(writer, match.ref, match.distance, plan.bloatli_full_trees);
                 --dictionary_left;
             } else {
                 writer.bitstring(br_wide_bodies(plan.bloatli_full_trees)[byte],

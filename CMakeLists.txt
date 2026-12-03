@@ -43,7 +43,8 @@ add_library(evihcra_core STATIC src/core/codec.cpp src/core/bloatli.cpp src/core
 if(NOT WIN32)
   target_compile_definitions(evihcra_core PRIVATE _FILE_OFFSET_BITS=64)
 endif()
-target_include_directories(evihcra_core PUBLIC include "${CMAKE_CURRENT_BINARY_DIR}/generated" PRIVATE src/core)
+target_include_directories(evihcra_core PUBLIC include "${CMAKE_CURRENT_BINARY_DIR}/generated"
+  PRIVATE src/core third_party/brotli/c)
 target_link_libraries(evihcra_core PRIVATE evihcra_crypto evihcra_brotli_decoder)
 if(WIN32)
   target_compile_definitions(evihcra_core PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)

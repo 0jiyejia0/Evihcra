@@ -80,9 +80,11 @@ Bloatli is Evihcra’s C++ expansion encoder for a single RFC 7932 stream. It us
 | 0 | Compact, grouped literal meta-blocks. |
 | 1–7 | Targets of 2, 4, 8, 16, 32, 64 and 128 times the input stream size, subject to representable sizes. |
 | 8 | One original byte per meta-block. Both wide tables are queried, approaching 627.125×. |
-| 9 | Adds standard dictionary references for 186 eligible byte values, approaching 794.125× on suitable input. |
+| 9 | Adds standard dictionary references for 186 eligible byte values, approaching 795× on suitable input. |
 | 10 | Fully describes the three mandatory data trees, approaching 959.875× for any content. |
-| 11 | Adds dictionary references to level 10, approaching up to 961.625× depending on the data. |
+| 11 | Adds dictionary references to level 10, approaching 962.5× on suitable input. |
+
+Maximization weighs the window header against the actual distance and copy-length costs of each dictionary reference. A level 11 single-byte dictionary meta-block takes up to 7679 + 20 + 1 = 7700 bits. This limit applies to this template and depends on the content and the number of bytes already decoded.
 
 At levels 10–11 the decoder can parse one mandatory data tree without querying it in that meta-block. Adjacent presets can tie for small inputs, empty streams, dictionary-ineligible data or block budgets. The table describes encoded stream size. For directories the encoder receives TAR bytes, while the CLI reports the complete archive size relative to the original file payloads.
 

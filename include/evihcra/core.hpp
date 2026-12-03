@@ -62,6 +62,7 @@ struct EncodingPlan {
     // Brotli only: qualifying wide blocks, in source order.
     std::uint64_t bloatli_dictionary_blocks = 0;
     bool bloatli_full_trees = false;
+    unsigned bloatli_window = 16; // RFC 7932 WBITS, shared by size and distance coding
 };
 struct Plan {
     std::vector<Member> members;
