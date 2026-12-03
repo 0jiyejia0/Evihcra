@@ -8,7 +8,7 @@
 
 ## 📥 التنزيل
 
-- [GitHub Releases · v0.1.1](https://github.com/Henglie/Evihcra/releases/tag/v0.1.1)
+- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
 - حزم Windows x64 / x86 / ARM64، وسطر أوامر Linux x64، وحزمة macOS Universal، وحزمة Android تجريبية. يرمّز Evihcra الحزم الكاملة بنفسه: نحو **10 MiB** للحزم الخمس الأولى. ملف APK لـ Android بثلاث معماريات ABI يتجاوز أصلًا 10 MiB، لذا تبلغ حزمته الكاملة نحو **24 MiB**. يُرفق `SHA256SUMS.txt`. [حالة بناء macOS](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · رمز الوصول: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
@@ -151,13 +151,12 @@
 
 ## 📝 التحديثات
 
-### 0.1.1
+### 0.1.2
 
-- دمج الواجهة وCLI في EXE واحد؛ جداول هوفمان مختلطة وتوزيع الخطأ المتبقي بين الملفات للوصول إلى 300% تمامًا في المثال.
-- إعادة ترميز متدفقة لمستندات Office ZIP؛ ثماني لغات وتخطيط عربي RTL.
-- إضافة واجهتَي macOS AppKit وAndroid Compose الأصليتين؛ اختبارات المقاطع القصوى والبتر وفتح Office الفعلي.
+- إضافة BZip2 (نحو 522300%) وXZ متعدد التدفقات (نحو 11200%) وGZIP متعدد الأعضاء (نحو 31000%) وBloatli Brotli (نحو 96156%).
+- عند التشغيل يُكتشف لغة النظام، وعند عدم المعرفة تُستخدم الإنجليزية، مع أولوية التفضيل المحفوظ.
+- صيغ جديدة `bz2` / `tar.bz2` / `br` / `tar.br`؛ ضمن مدى القالب القديم يطابق الناتج 0.1.1 بايتًا ببايت.
 
-تفاصيل الإصدار في [CHANGELOG.md](CHANGELOG.md) بالصينية.
 
 ## 🌈 المجتمع
 

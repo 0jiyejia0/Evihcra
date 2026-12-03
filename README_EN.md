@@ -8,14 +8,14 @@
 
 ## 📥 Download
 
-- [GitHub Releases · v0.1.1](https://github.com/Henglie/Evihcra/releases/tag/v0.1.1)
+- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
 - Windows x64 / x86 / ARM64, Linux x64 CLI, macOS Universal and an Android test package. Evihcra encodes the complete packages itself: about **10 MiB** for the first five. The three-ABI Android APK already exceeds 10 MiB, so its complete package is about **24 MiB**. Includes `SHA256SUMS.txt`. [macOS build status](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · Access code: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
 
 <p align="center"><img src="docs/images/main-en.png" width="96%" alt="Evihcra creates a ZIP archive at a target ratio of 300%" /></p>
 
-**Version 0.1.1** · [Henglie/Evihcra](https://github.com/Henglie/Evihcra)
+**Version 0.1.2** · [Henglie/Evihcra](https://github.com/Henglie/Evihcra)
 
 ## ✨ What it does
 
@@ -168,14 +168,12 @@ The complete package includes [`实验文件/`](实验文件/) (experiment files
 
 ## 📝 Changes
 
-### 0.1.1
+### 0.1.2
 
-- Integrated GUI/CLI executable, mixed Huffman books and cross-file residual allocation.
-- Streaming Office ZIP document reencoding; eight UI/CLI languages and Arabic RTL.
-- Native macOS AppKit and Android Compose entry points; extreme-stream, truncation and actual Office-open checks.
-- The original demo is retained. With 0.1.1, the same 208,484-byte input can produce 625,452 bytes: exactly 300%.
+- Added BZip2 (~522300%), multi-stream XZ (~11200%), multi-member GZIP (~31000%) and Bloatli Brotli expansion (~96156%).
+- System language is detected at startup; unknown locales fall back to English, saved preferences win.
+- New `bz2` / `tar.bz2` / `br` / `tar.br` formats; in-reach targets stay byte-identical to 0.1.1.
 
-See [CHANGELOG.md](CHANGELOG.md) for details of this version.
 
 ## 🌈 Community
 

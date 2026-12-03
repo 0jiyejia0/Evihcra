@@ -88,7 +88,7 @@ GUI 自动化另需 pywin32、Pillow 与独立 7-Zip（验证 GUI 生成的 AES 
 py -3.11 tools/capture_screenshots.py --exe build/windows-x64-release/Evihcra.exe --images docs/images --evidence evidence/about-readme
 ```
 
-软件内关于页为单页面，只放名称、版本、作者、架构、仓库和构建日期，保留复制信息及内置投喂；没有版权信息、许可证和第三方页签或正文。产品介绍维护中文 `README.md`、日/韩/英/法/俄/阿/土七份 `README_*.md` 和 `介绍文章.md`；八语言 README 首屏互链。作者可直接编辑这些文本。公开仓库为 `Henglie/Evihcra`，当前完整发行附件见 [v0.1.1](https://github.com/Henglie/Evihcra/releases/tag/v0.1.1)。
+软件内关于页为单页面，只放名称、版本、作者、架构、仓库和构建日期，保留复制信息及内置投喂；没有版权信息、许可证和第三方页签或正文。产品介绍维护中文 `README.md`、日/韩/英/法/俄/阿/土七份 `README_*.md` 和 `介绍文章.md`；八语言 README 首屏互链。作者可直接编辑这些文本。公开仓库为 `Henglie/Evihcra`，当前完整发行附件见 [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)。
 
 测试脚本不是产品运行依赖；独立解压器不随应用分发。
 

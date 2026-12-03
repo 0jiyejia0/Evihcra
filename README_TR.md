@@ -8,7 +8,7 @@
 
 ## 📥 İndirme
 
-- [GitHub Releases · v0.1.1](https://github.com/Henglie/Evihcra/releases/tag/v0.1.1)
+- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
 - Windows x64 / x86 / ARM64, Linux x64 CLI, macOS Universal ve Android test paketi. Tam paketleri Evihcra’nın kendisi kodlar: ilk beşi yaklaşık **10 MiB**. Üç ABI içeren Android APK zaten 10 MiB’ı aştığından tam Android paketi yaklaşık **24 MiB** olur. `SHA256SUMS.txt` eklenir. [macOS derleme durumu](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · Erişim kodu: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
@@ -151,13 +151,12 @@ Bu biraz tuhaf deney hoşunuza gittiyse Hakkında penceresindeki destek düğmes
 
 ## 📝 Değişiklikler
 
-### 0.1.1
+### 0.1.2
 
-- GUI / CLI tek EXE’de birleşti. Karma Huffman tabloları ve dosyalar arası artık hata dağıtımıyla örnekte tam 300% elde edilir.
-- Akışlı Office ZIP belgesi yeniden kodlama; sekiz dil ve Arapça RTL.
-- Yerel macOS AppKit ve Android Compose girişleri; uç parça boyutları, kesilme ve gerçek Office açma testleri.
+- BZip2 (~522300%), çok akışlı XZ (~11200%), çok üyeli GZIP (~31000%) ve Bloatli Brotli (~96156%) eklendi.
+- Açılışta sistem dili algılanır; bilinmeyenlerde İngilizceye düşülür, kaydedilen tercih önceliklidir.
+- Yeni `bz2` / `tar.bz2` / `br` / `tar.br` biçimleri; eski şablon aralığında çıktı 0.1.1 ile bayt bayt aynıdır.
 
-Bu sürümün ayrıntıları [CHANGELOG.md](CHANGELOG.md) içinde, Çince.
 
 ## 🌈 Topluluk
 

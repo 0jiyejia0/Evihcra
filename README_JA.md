@@ -8,7 +8,7 @@
 
 ## 📥 ダウンロード
 
-- [GitHub Releases · v0.1.1](https://github.com/Henglie/Evihcra/releases/tag/v0.1.1)
+- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
 - Windows x64 / x86 / ARM64、Linux x64 CLI、macOS Universal、Android テストパッケージ。完全パッケージは Evihcra 自身でエンコードし、前の 5 パッケージは約 **10 MiB**。3 ABI の Android APK 自体が 10 MiB を超えるため、Android 完全パッケージは約 **24 MiB**。`SHA256SUMS.txt` を添付。[macOS ビルド状況](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml)。
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · 抽出コード：`0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
@@ -151,13 +151,12 @@ ZIP32 のサイズ、オフセット、項目数の範囲を超えると ZIP64 �
 
 ## 📝 更新内容
 
-### 0.1.1
+### 0.1.2
 
-- GUI / CLI を単一 EXE に統合。混合ハフマン符号表とファイル間誤差配分により、デモは正確に 300% に。
-- Office ZIP 文書のストリーミング再エンコード、8 言語、アラビア語 RTL。
-- macOS AppKit と Android Compose のネイティブ入口を追加。極端な分割、切り詰め、Office 実オープン検証を追加。
+- BZip2（約 522300%）、XZ マルチストリーム（約 11200%）、GZIP マルチメンバー（約 31000%）、Bloatli Brotli 膨張（約 96156%）を追加。
+- 起動時にシステム言語を検出し、不明な場合は英語にフォールバック。保存済み設定を優先。
+- `bz2` / `tar.bz2` / `br` / `tar.br` を追加。旧テンプレートの到達範囲内では 0.1.1 とバイト単位で同一。
 
-詳細は [CHANGELOG.md](CHANGELOG.md)（中国語）。
 
 ## 🌈 コミュニティ
 

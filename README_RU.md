@@ -8,7 +8,7 @@
 
 ## 📥 Скачать
 
-- [GitHub Releases · v0.1.1](https://github.com/Henglie/Evihcra/releases/tag/v0.1.1)
+- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
 - Windows x64 / x86 / ARM64, CLI Linux x64, macOS Universal и тестовый пакет Android. Полные пакеты кодирует сама Evihcra: первые пять — примерно **10 MiB**. APK Android с тремя ABI уже больше 10 MiB, поэтому его полный пакет — примерно **24 MiB**. Прилагается `SHA256SUMS.txt`. [Статус сборки macOS](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · Код доступа: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
@@ -151,13 +151,12 @@
 
 ## 📝 Изменения
 
-### 0.1.1
+### 0.1.2
 
-- GUI / CLI в одном EXE; смешанные таблицы Хаффмана и перераспределение остаточной погрешности между файлами дают ровно 300% на демонстрации.
-- Потоковое перекодирование Office ZIP, восемь языков и арабская компоновка RTL.
-- Нативные интерфейсы macOS AppKit и Android Compose; проверки предельных порций, усечения и реального открытия Office.
+- Добавлены BZip2 (~522300%), XZ с несколькими потоками (~11200%), GZIP с несколькими членами (~31000%) и Bloatli Brotli (~96156%).
+- При запуске определяется системный язык; неизвестный — английский, сохранённые настройки имеют приоритет.
+- Новые форматы `bz2` / `tar.bz2` / `br` / `tar.br`; в прежнем диапазоне вывод побайтно совпадает с 0.1.1.
 
-Подробности версии — в [CHANGELOG.md](CHANGELOG.md) на китайском.
 
 ## 🌈 Сообщество
 

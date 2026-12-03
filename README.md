@@ -8,7 +8,7 @@
 
 ## 📥 下载
 
-- GitHub Releases：[v0.1.1](https://github.com/Henglie/Evihcra/releases/tag/v0.1.1)
+- GitHub Releases：[v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
 - Windows x64 / x86 / ARM64、Linux x64 CLI、macOS Universal、Android 测试包；完整包均由 Evihcra 自己编码，前五包约 **10 MiB**。Android 三架构 APK 本身超过 10 MiB，完整包约 **24 MiB**；附 `SHA256SUMS.txt`。构建状态见 [Actions](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml)。
 - 百度网盘下载：[https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000)
 - 夸克网盘下载：[https://pan.quark.cn/s/886145399d4d](https://pan.quark.cn/s/886145399d4d)
@@ -190,13 +190,12 @@ macOS 使用 AppKit 原生 `.app`，Intel / Apple Silicon 共用 Universal 包�
 
 ## 📝 更新日志
 
-### 0.1.1
+### 0.1.2
 
-- GUI / CLI 合为单 EXE；混合码表与多文件误差回收，演示目标可精确到 300%。
-- Office ZIP 文档流式重编码；八语言和阿拉伯语 RTL。
-- 增加 macOS AppKit 与 Android Compose 原生入口；补充极限分段、截断和 Office 打开测试。
+- 新增 BZip2（约 522300%）、XZ 多流（约 11200%）、GZIP 多 Member（约 31000%）与 Bloatli Brotli 膨胀（约 96156%）。
+- 启动时自动适配系统语言，未知语言默认英文，已保存偏好优先。
+- 新增 `bz2` / `tar.bz2` / `br` / `tar.br` 格式；旧模板可达范围内产物与 0.1.1 逐字节一致。
 
-本版详细更新见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 🌈 Community
 
