@@ -32,7 +32,10 @@ def main():
 
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
-        src = root / '字节.bin'
+        # Keep the input path ASCII: the external Google Brotli CLI on Windows
+        # cannot open non-ASCII argv paths. Unicode archive names are covered
+        # by the interoperability suite.
+        src = root / 'input.bin'
         archive = root / 'out.br'
         restored = root / 'restored'
         for name, data in [('empty', b''), ('one', b'\x05'), ('fallback', b'\x05' * 257),
