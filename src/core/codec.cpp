@@ -410,6 +410,11 @@ constexpr std::uint64_t StoredChunkMax = 65536;
 constexpr std::uint64_t LzmaChunk = 12;
 constexpr std::uint8_t LzmaProperties = (2 * 5 + 0) * 9 + 3; // pb=2, lp=0, lc=3
 constexpr std::uint64_t XzBlockHeader = 12;
+constexpr std::uint64_t XzSoloBlockHeader = 32;
+constexpr std::uint64_t XzSoloStream = 112; // 12 hdr + 32 bh + 16 lzma2 + 32 sha256 + 8 idx + 12 ftr
+constexpr std::uint64_t GzipSoloDeflate = 290;
+constexpr std::uint64_t GzipSoloMember = 310; // 10 hdr + 2 fhcrc + 290 deflate + 8 crc/isize
+constexpr std::uint64_t Bzip2Framing = 14;    // 4-byte BZh9 + 6-byte EOS + 4-byte CRC32
 std::uint64_t vli_size(std::uint64_t n) {
     std::uint64_t size = 1;
     while (n >>= 7)
@@ -584,8 +589,7 @@ struct Sha256 {
         mbedtls_sha256_free(&ctx);
     }
 };
-} // namespace
-std::uint64_t xz_size(std::uint64_t n, const EncodingPlan &p) {
+std::uint64_t xz_single_stream_size(std::uint64_t n, const EncodingPlan &p) {
     auto check = xz_check(p);
     std::uint64_t blocks = 0, index = 1 + vli_size(p.xz_blocks);
     for (const auto &run : xz_runs(n, p)) {
@@ -601,6 +605,374 @@ std::uint64_t xz_size(std::uint64_t n, const EncodingPlan &p) {
         throw Error("size_overflow");
     // Stream header and footer are 12 bytes each; the Index ends with CRC32.
     return add64(add64(24, blocks), add64(align64(index, 4), 4));
+}
+std::uint64_t xz_single_blocks_limit(std::uint64_t n, std::uint64_t count, std::uint64_t packed) {
+    std::uint64_t lo = 1, hi = std::max<std::uint64_t>(1, count);
+    while (lo < hi) {
+        auto mid = lo + (hi - lo + 1) / 2;
+        bool ok = false;
+        try {
+            xz_single_stream_size(n, EncodingPlan{0, count, 0, 0, packed, mid, 0, 0});
+            ok = true;
+        } catch (const Error &e) {
+            if (e.key != "size_overflow")
+                throw;
+        }
+        if (ok)
+            lo = mid;
+        else
+            hi = mid - 1;
+    }
+    return lo;
+}
+EncodingPlan plan_xz_single(std::uint64_t n, double desired, std::uint64_t cap, bool maximize,
+                            bool pure) {
+    if (!n)
+        return {0, 0, 1};
+    auto least = n / 65536 + (n % 65536 != 0), most = cap ? std::min(n, cap) : n;
+    if (most < least)
+        throw Error("block_limit");
+    // packed_bytes counts each Block's own LZMA2 end marker.
+    auto make = [&](std::uint64_t count, std::uint64_t packed, std::uint64_t blocks) {
+        return EncodingPlan{0, count,  add64(lzma2_size(n, count, packed), blocks - 1),
+                            0, packed, blocks};
+    };
+    auto fits = [&](const EncodingPlan &p) {
+        try {
+            xz_single_stream_size(n, p);
+            return true;
+        } catch (const Error &e) {
+            if (e.key != "size_overflow")
+                throw;
+            return false;
+        }
+    };
+    if (pure)
+        return make(least, 0, 1);
+    if (maximize) {
+        auto packed = packed_limit(n, most);
+        return make(most, packed, xz_single_blocks_limit(n, most, packed));
+    }
+    long double wanted = desired;
+    // Stored chunks in one CRC32 Block: replay 0.1.1's fixed point, whose first
+    // pass saw an empty stream, so in-reach targets keep its exact layout.
+    auto overhead = add64(44, align64(3 + vli_size(n), 4));
+    EncodingPlan best{};
+    long double error = 0;
+    std::uint64_t last = UINT64_MAX;
+    for (int pass = 0; pass < 8; ++pass) {
+        auto available = desired - static_cast<double>(overhead);
+        auto p = make(bounded_count((static_cast<long double>(available) - n - 1) / 3, least, most),
+                      0, 1);
+        auto size = xz_single_stream_size(n, p);
+        auto e = std::abs(static_cast<long double>(size) - wanted);
+        if (!pass || e < error) {
+            best = p;
+            error = e;
+        }
+        if (size == last || e == 0)
+            break;
+        last = size;
+        overhead = size - p.packed_size;
+    }
+    auto consider = [&](const EncodingPlan &p) {
+        if (!fits(p))
+            return;
+        auto e = std::abs(static_cast<long double>(xz_single_stream_size(n, p)) - wanted);
+        if (e < error) {
+            error = e;
+            best = p;
+        }
+    };
+    try {
+        // Then LZMA-coded leading bytes, then one Block per chunk with SHA-256
+        // checks, each only past the reach of the previous step. Size grows
+        // monotonically with the LZMA-coded count and with the Block count.
+        auto closest_packed = [&](std::uint64_t c, std::uint64_t x) {
+            std::uint64_t a = 0, b = packed_limit(n, c);
+            while (a < b) {
+                auto mid = a + (b - a) / 2;
+                if (!fits(make(c, mid, x)) || xz_single_stream_size(n, make(c, mid, x)) >= wanted)
+                    b = mid;
+                else
+                    a = mid + 1;
+            }
+            consider(make(c, a, x));
+            if (a)
+                consider(make(c, a - 1, x));
+        };
+        if (wanted > xz_single_stream_size(n, make(most, 0, 1)))
+            for (std::uint64_t t = 0; t < 8 && t <= most - least; ++t)
+                closest_packed(most - t, 1);
+        auto full = packed_limit(n, most);
+        auto top = xz_single_blocks_limit(n, most, full);
+        if (wanted > xz_single_stream_size(n, make(most, full, 1))) {
+            std::uint64_t lo = 1, hi = top;
+            while (lo < hi) {
+                auto mid = lo + (hi - lo + 1) / 2;
+                if (xz_single_stream_size(n, make(most, full, mid)) <= wanted)
+                    lo = mid;
+                else
+                    hi = mid - 1;
+            }
+            for (auto x = lo; x <= std::min(top, lo + 3); ++x)
+                for (std::uint64_t t = 0; t < 8 && t <= most - least && most - t >= x; ++t)
+                    closest_packed(most - t, x);
+        }
+    } catch (const Error &e) {
+        if (e.key != "size_overflow")
+            throw;
+    }
+    return best;
+}
+// MSB-first bit writer for BZip2 streams.
+class MsbBitWriter {
+  public:
+    explicit MsbBitWriter(Sink &output) : output_(output) {}
+    void put(std::uint32_t value, unsigned bits) {
+        auto mask = bits == 32 ? 0xffffffffull : ((1ull << bits) - 1);
+        buffer_ = (buffer_ << bits) | (static_cast<std::uint64_t>(value) & mask);
+        count_ += bits;
+        while (count_ >= 8) {
+            count_ -= 8;
+            emit(static_cast<std::uint8_t>(buffer_ >> count_));
+            buffer_ &= count_ ? ((1ull << count_) - 1) : 0ull;
+        }
+    }
+    void bitstring(const Bytes &bytes, unsigned bits) {
+        unsigned at = 0;
+        while (bits >= 8) {
+            put(bytes[at++], 8);
+            bits -= 8;
+        }
+        if (bits)
+            put(bytes[at] >> (8 - bits), bits);
+    }
+    std::uint64_t finish() {
+        if (count_) {
+            emit(static_cast<std::uint8_t>(buffer_ << (8 - count_)));
+            count_ = 0;
+            buffer_ = 0;
+        }
+        flush();
+        return bytes_;
+    }
+
+  private:
+    void emit(std::uint8_t byte) {
+        data_[used_++] = byte;
+        if (used_ == data_.size())
+            flush();
+    }
+    void flush() {
+        if (used_) {
+            output_.write(data_.data(), used_);
+            bytes_ = add64(bytes_, used_);
+            used_ = 0;
+        }
+    }
+    Sink &output_;
+    std::array<std::uint8_t, StreamBufferSize> data_{};
+    std::size_t used_ = 0;
+    std::uint64_t buffer_ = 0, bytes_ = 0;
+    unsigned count_ = 0;
+};
+struct Bzip2Table {
+    std::vector<Code> codes;
+    Bytes delta;
+    unsigned delta_bits = 0;
+    explicit Bzip2Table(const std::vector<unsigned> &lengths) {
+        if (lengths.size() != 258 || kraft(lengths, 20) != (1ull << 20))
+            throw Error("internal");
+        std::array<unsigned, 21> counts{}, next{};
+        for (auto l : lengths) {
+            if (l < 1 || l > 20)
+                throw Error("internal");
+            ++counts[l];
+        }
+        unsigned code = 0;
+        for (unsigned b = 1; b <= 20; ++b) {
+            code = (code + counts[b - 1]) << 1;
+            next[b] = code;
+        }
+        codes.reserve(258);
+        for (auto l : lengths)
+            codes.push_back({next[l]++, l});
+        // Shortest monotone delta path (zero +1/-1 oscillation, start_len = lengths[0]).
+        VectorSink sink;
+        MsbBitWriter writer(sink);
+        unsigned cur = lengths[0];
+        writer.put(cur, 5);
+        delta_bits = 5;
+        for (auto l : lengths) {
+            while (cur < l) {
+                writer.put(2, 2);
+                ++cur;
+                delta_bits += 2;
+            }
+            while (cur > l) {
+                writer.put(3, 2);
+                --cur;
+                delta_bits += 2;
+            }
+            writer.put(0, 1);
+            ++delta_bits;
+        }
+        writer.finish();
+        delta = std::move(sink.data);
+    }
+};
+struct Bzip2Tables {
+    // Provably globally optimal alternating Kraft-1 "domino-chain" multiset for 258 symbols:
+    //   129 lows:  3x6, 121x7, 8, 9, 10, 11, 12  (sum = 915)
+    //   129 highs: 13, 128x20                    (sum = 2573)
+    //   Kraft sum = 128*2^-20 + 2^-13 + ... + 2^-8 + 121*2^-7 + 3*2^-6 = 1.
+    // Pairing 3 endpoint variants with selector = g-1 / g-2 gives an exact,
+    // byte-value-independent block length of (420 + 6894 * g) bits for g in 2..6.
+    Bzip2Table pass, odd, even, flat;
+    Bzip2Tables()
+        : pass(make_domino_a(12)), odd(make_domino_a(8)), even(make_domino_b(10)),
+          flat(make_flat()) {}
+
+  private:
+    static std::vector<unsigned> domino_lows(unsigned omit) {
+        std::vector<unsigned> lows{6, 6, 6};
+        lows.insert(lows.end(), 121, 7);
+        for (unsigned v = 8; v <= 12; ++v)
+            lows.push_back(v);
+        auto it = std::find(lows.begin(), lows.end(), omit);
+        if (it == lows.end())
+            throw Error("internal");
+        lows.erase(it);
+        return lows;
+    }
+    static std::vector<unsigned> make_domino_a(unsigned low_end) {
+        std::vector<unsigned> seq{low_end};
+        for (auto l : domino_lows(low_end)) {
+            seq.push_back(20);
+            seq.push_back(l);
+        }
+        seq.push_back(13);
+        return seq;
+    }
+    static std::vector<unsigned> make_domino_b(unsigned low_end) {
+        std::vector<unsigned> seq{13};
+        for (auto l : domino_lows(low_end)) {
+            seq.push_back(l);
+            seq.push_back(20);
+        }
+        seq.push_back(low_end);
+        return seq;
+    }
+    static std::vector<unsigned> make_flat() {
+        // 256 data symbols (0, 2..256) at length 9, RUNB (1) and EOB (257) at length 2.
+        std::vector<unsigned> seq(258, 9);
+        seq[1] = seq[257] = 2;
+        return seq;
+    }
+};
+const Bzip2Tables &bzip2_tables() {
+    static const Bzip2Tables tables;
+    return tables;
+}
+std::uint32_t bzip2_crc32_byte(std::uint8_t byte) {
+    std::uint32_t crc = 0xffffffffu ^ (static_cast<std::uint32_t>(byte) << 24);
+    for (int i = 0; i < 8; ++i)
+        crc = (crc & 0x80000000u) ? ((crc << 1) ^ 0x04c11db7u) : (crc << 1);
+    return crc ^ 0xffffffffu;
+}
+unsigned bzip2_block_bits(unsigned g, bool domino) {
+    return domino ? (420u + 6894u * g) : (406u + 306u * g);
+}
+std::uint64_t bzip2_size(std::uint64_t n, unsigned width, std::uint64_t lower) {
+    if (!n)
+        return Bzip2Framing;
+    if (width < 2 || width > 6 || lower > n)
+        throw Error("internal");
+    auto low_bits = width > 2 ? bzip2_block_bits(width - 1, true) : bzip2_block_bits(2, false);
+    auto high_bits = bzip2_block_bits(width, true);
+    auto fat = n - lower;
+    std::uint64_t bytes = Bzip2Framing, bits = 0;
+    auto add_bits = [&](std::uint64_t count, unsigned size) {
+        bytes = add64(bytes, mul64(count / 8, size));
+        bits += (count % 8) * size;
+    };
+    add_bits(lower, low_bits);
+    add_bits(fat, high_bits);
+    return add64(bytes, (bits + 7) / 8);
+}
+void encode_deflate_blocks(Reader &reader, std::uint64_t n, const EncodingPlan &plan, Sink &output,
+                           const Control &control, Checksums *member_sums = nullptr) {
+    if (plan.width < 9 || plan.width > 15 || !plan.blocks ||
+        plan.blocks > std::max<std::uint64_t>(1, n))
+        throw Error("internal");
+    if (plan.lower_blocks > plan.blocks || (plan.lower_blocks && plan.width == 9) ||
+        plan.fat_blocks > plan.blocks - plan.lower_blocks || (plan.fat_blocks && plan.width != 15))
+        throw Error("internal");
+    BitWriter writer(output);
+    auto q = n / plan.blocks, r = n % plan.blocks;
+    auto fat_from = plan.blocks - plan.fat_blocks;
+    for (std::uint64_t block = 0; block < plan.blocks; ++block) {
+        control.check();
+        const auto &book = block >= fat_from
+                               ? fat_book()
+                               : book_for(plan.width - (block < plan.lower_blocks ? 1 : 0));
+        writer.put(block + 1 == plan.blocks, 1);
+        writer.bitstring(book.header, book.header_bits);
+        auto left = q + (block < r ? 1 : 0);
+        while (left) {
+            auto amount =
+                static_cast<std::size_t>(std::min<std::uint64_t>(left, reader.available()));
+            if (!amount)
+                throw Error("internal");
+            const auto *data = reader.data();
+            if (member_sums)
+                member_sums->update(data, amount);
+            for (std::size_t i = 0; i < amount; ++i)
+                writer.put(book.literals[data[i]]);
+            reader.consume(amount);
+            left -= amount;
+        }
+        writer.put(book.literals[256]);
+    }
+    if (writer.finish() != plan.packed_size)
+        throw Error("internal");
+}
+} // namespace
+std::uint64_t xz_size(std::uint64_t n, const EncodingPlan &p) {
+    if (!p.xz_streams)
+        return xz_single_stream_size(n, p);
+    if (!n || p.xz_streams > n || p.xz_streams > p.blocks || p.xz_streams > p.fat_blocks ||
+        p.xz_streams > p.xz_blocks)
+        throw Error("internal");
+    auto solo = mul64(XzSoloStream, p.xz_streams);
+    if (p.xz_streams == n) {
+        if (p.blocks != n || p.fat_blocks != n || p.xz_blocks != n)
+            throw Error("internal");
+        return solo;
+    }
+    EncodingPlan tail{0, p.blocks - p.xz_streams, 0, 0, p.fat_blocks - p.xz_streams,
+                      p.xz_blocks - p.xz_streams, 0, 0};
+    if (!tail.blocks || !tail.xz_blocks || tail.xz_blocks > tail.blocks)
+        throw Error("internal");
+    return add64(solo, xz_single_stream_size(n - p.xz_streams, tail));
+}
+std::uint64_t gzip_size(std::uint64_t n, const EncodingPlan &p) {
+    if (!p.gzip_members)
+        return add64(p.packed_size, 18);
+    if (!n || p.gzip_members > n || p.gzip_members > p.blocks || p.gzip_members > p.fat_blocks)
+        throw Error("internal");
+    auto solo_packed = mul64(GzipSoloDeflate, p.gzip_members);
+    if (p.packed_size < solo_packed)
+        throw Error("internal");
+    auto solo_total = mul64(GzipSoloMember, p.gzip_members);
+    if (p.gzip_members == n) {
+        if (p.blocks != n || p.fat_blocks != n || p.lower_blocks != 0 || p.width != 15 ||
+            p.packed_size != solo_packed)
+            throw Error("internal");
+        return solo_total;
+    }
+    return add64(solo_total, add64(18, p.packed_size - solo_packed));
 }
 EncodingPlan plan_lzma2(std::uint64_t n, double desired, std::uint64_t cap, bool maximize,
                         bool pure, bool wide) {
@@ -648,11 +1020,31 @@ EncodingPlan plan_xz(std::uint64_t n, double desired, std::uint64_t cap, bool ma
     auto least = n / 65536 + (n % 65536 != 0), most = cap ? std::min(n, cap) : n;
     if (most < least)
         throw Error("block_limit");
-    // packed_bytes counts each Block's own LZMA2 end marker.
-    auto make = [&](std::uint64_t count, std::uint64_t packed, std::uint64_t blocks) {
+    if (pure)
+        return plan_xz_single(n, desired, cap, false, true);
+    auto make_multi = [&](std::uint64_t count, std::uint64_t packed, std::uint64_t blocks,
+                          std::uint64_t streams) {
         return EncodingPlan{0, count,  add64(lzma2_size(n, count, packed), blocks - 1),
-                            0, packed, blocks};
+                            0, packed, blocks, streams, 0};
     };
+    if (maximize) {
+        auto packed = packed_limit(n, most);
+        if (packed == n) {
+            EncodingPlan plan{0, n, mul64(LzmaChunk + 1, n), 0, n, n, n, 0};
+            xz_size(n, plan);
+            return plan;
+        }
+        auto tail_blocks = xz_single_blocks_limit(n - packed, most - packed, 0);
+        auto plan = make_multi(most, packed, add64(packed, tail_blocks), packed);
+        xz_size(n, plan);
+        return plan;
+    }
+    auto best = plan_xz_single(n, desired, cap, false, false);
+    auto best_size = xz_size(n, best);
+    long double wanted = desired;
+    long double error = std::abs(static_cast<long double>(best_size) - wanted);
+    if (wanted <= static_cast<long double>(best_size))
+        return best;
     auto fits = [&](const EncodingPlan &p) {
         try {
             xz_size(n, p);
@@ -663,47 +1055,6 @@ EncodingPlan plan_xz(std::uint64_t n, double desired, std::uint64_t cap, bool ma
             return false;
         }
     };
-    // The Index must stay within 16 GiB (32-bit Backward Size), which caps the
-    // Block count near 8.6e9; the Index only grows with more Blocks.
-    auto blocks_limit = [&](std::uint64_t count, std::uint64_t packed) {
-        std::uint64_t lo = 1, hi = count;
-        while (lo < hi) {
-            auto mid = lo + (hi - lo + 1) / 2;
-            if (fits(make(count, packed, mid)))
-                lo = mid;
-            else
-                hi = mid - 1;
-        }
-        return lo;
-    };
-    if (pure)
-        return make(least, 0, 1);
-    if (maximize) {
-        auto packed = packed_limit(n, most);
-        return make(most, packed, blocks_limit(most, packed));
-    }
-    long double wanted = desired;
-    // Stored chunks in one CRC32 Block: replay 0.1.1's fixed point, whose first
-    // pass saw an empty stream, so in-reach targets keep its exact layout.
-    auto overhead = add64(44, align64(3 + vli_size(n), 4));
-    EncodingPlan best{};
-    long double error = 0;
-    std::uint64_t last = UINT64_MAX;
-    for (int pass = 0; pass < 8; ++pass) {
-        auto available = desired - static_cast<double>(overhead);
-        auto p = make(bounded_count((static_cast<long double>(available) - n - 1) / 3, least, most),
-                      0, 1);
-        auto size = xz_size(n, p);
-        auto e = std::abs(static_cast<long double>(size) - wanted);
-        if (!pass || e < error) {
-            best = p;
-            error = e;
-        }
-        if (size == last || e == 0)
-            break;
-        last = size;
-        overhead = size - p.packed_size;
-    }
     auto consider = [&](const EncodingPlan &p) {
         if (!fits(p))
             return;
@@ -714,83 +1065,179 @@ EncodingPlan plan_xz(std::uint64_t n, double desired, std::uint64_t cap, bool ma
         }
     };
     try {
-        // Then LZMA-coded leading bytes, then one Block per chunk with SHA-256
-        // checks, each only past the reach of the previous step. Size grows
-        // monotonically with the LZMA-coded count and with the Block count.
-        auto closest_packed = [&](std::uint64_t c, std::uint64_t x) {
-            std::uint64_t a = 0, b = packed_limit(n, c);
-            while (a < b) {
-                auto mid = a + (b - a) / 2;
-                if (!fits(make(c, mid, x)) || xz_size(n, make(c, mid, x)) >= wanted)
-                    b = mid;
-                else
-                    a = mid + 1;
-            }
-            consider(make(c, a, x));
-            if (a)
-                consider(make(c, a - 1, x));
+        auto max_s = packed_limit(n, most);
+        if (!max_s)
+            return best;
+        auto max_with_streams = [&](std::uint64_t s) {
+            if (s == n)
+                return EncodingPlan{0, n, mul64(LzmaChunk + 1, n), 0, n, n, n, 0};
+            auto tail_packed = max_s - s;
+            auto tail_blocks = xz_single_blocks_limit(n - s, most - s, tail_packed);
+            return make_multi(most, max_s, add64(s, tail_blocks), s);
         };
-        if (wanted > xz_size(n, make(most, 0, 1)))
-            for (std::uint64_t t = 0; t < 8 && t <= most - least; ++t)
-                closest_packed(most - t, 1);
-        auto full = packed_limit(n, most);
-        auto top = blocks_limit(most, full);
-        if (wanted > xz_size(n, make(most, full, 1))) {
-            std::uint64_t lo = 1, hi = top;
-            while (lo < hi) {
-                auto mid = lo + (hi - lo + 1) / 2;
-                if (xz_size(n, make(most, full, mid)) <= wanted)
-                    lo = mid;
-                else
-                    hi = mid - 1;
-            }
-            for (auto x = lo; x <= std::min(top, lo + 3); ++x)
-                for (std::uint64_t t = 0; t < 8 && t <= most - least && most - t >= x; ++t)
-                    closest_packed(most - t, x);
+        std::uint64_t lo = 1, hi = max_s;
+        while (lo < hi) {
+            auto mid = lo + (hi - lo + 1) / 2;
+            auto cand = max_with_streams(mid);
+            if (fits(cand) && static_cast<long double>(xz_size(n, cand)) <= wanted)
+                lo = mid;
+            else
+                hi = mid - 1;
         }
+        auto start_s = lo > 2 ? lo - 2 : 1;
+        auto end_s = std::min(max_s, lo + 2);
+        auto try_streams = [&](std::uint64_t s) {
+            if (s == n) {
+                consider(EncodingPlan{0, n, mul64(LzmaChunk + 1, n), 0, n, n, n, 0});
+                return;
+            }
+            consider(max_with_streams(s));
+            auto solo_bytes = mul64(XzSoloStream, s);
+            if (wanted > static_cast<long double>(solo_bytes)) {
+                auto rem = static_cast<double>(wanted - static_cast<long double>(solo_bytes));
+                auto tail = plan_xz_single(n - s, rem, most - s, false, false);
+                consider(EncodingPlan{0, add64(s, tail.blocks),
+                                      add64(mul64(LzmaChunk + 1, s), tail.packed_size), 0,
+                                      add64(s, tail.fat_blocks), add64(s, tail.xz_blocks), s, 0});
+            }
+        };
+        for (auto s = start_s; s <= end_s; ++s)
+            try_streams(s);
+        if (max_s > end_s)
+            try_streams(max_s);
     } catch (const Error &e) {
         if (e.key != "size_overflow")
             throw;
     }
     return best;
 }
+EncodingPlan plan_bzip2(std::uint64_t n, double desired, std::uint64_t cap, bool maximize,
+                        bool pure) {
+    if (!n)
+        return EncodingPlan{2, 0, Bzip2Framing, 0, 0};
+    if (cap && cap < n)
+        throw Error("block_limit");
+    if (pure)
+        return EncodingPlan{2, n, bzip2_size(n, 2, n), n, 0};
+    if (maximize)
+        return EncodingPlan{6, n, bzip2_size(n, 6, 0), 0, n};
+    EncodingPlan best{};
+    long double best_error = std::numeric_limits<long double>::infinity();
+    bool found = false;
+    for (unsigned width = 2; width <= 6; ++width) {
+        std::uint64_t a = 0, b = n;
+        while (a < b) {
+            auto mid = a + (b - a) / 2;
+            bool ok = false;
+            std::uint64_t bytes = 0;
+            try {
+                bytes = bzip2_size(n, width, mid);
+                ok = true;
+            } catch (const Error &e) {
+                if (e.key != "size_overflow")
+                    throw;
+            }
+            if (!ok || static_cast<long double>(bytes) > desired)
+                a = mid + 1;
+            else
+                b = mid;
+        }
+        for (auto low : {a, a ? a - 1 : 0}) {
+            std::uint64_t bytes;
+            try {
+                bytes = bzip2_size(n, width, low);
+            } catch (const Error &e) {
+                if (e.key == "size_overflow")
+                    continue;
+                throw;
+            }
+            auto err = std::abs(static_cast<long double>(bytes) - static_cast<long double>(desired));
+            if (!found || err < best_error) {
+                found = true;
+                best_error = err;
+                best = EncodingPlan{width, n, bytes, low, n - low};
+            }
+        }
+    }
+    if (!found)
+        throw Error("size_overflow");
+    return best;
+}
+EncodingPlan plan_gzip(std::uint64_t n, double desired, std::uint64_t cap, bool maximize,
+                       bool pure) {
+    if (!n || pure)
+        return plan_deflate(n, desired - 18.0, cap, maximize, pure, true);
+    auto maxk = cap ? std::min(n, cap) : n;
+    if (maximize) {
+        if (maxk == n) {
+            EncodingPlan plan{15, n, mul64(GzipSoloDeflate, n), 0, n, 1, 0, n};
+            gzip_size(n, plan);
+            return plan;
+        }
+        if (maxk == 1)
+            return plan_deflate(n, 0, cap, true, false, true);
+        auto m = maxk - 1;
+        auto tail_packed = mixed_size(n - m, 15, 1, 0, 1);
+        EncodingPlan plan{15, maxk, add64(mul64(GzipSoloDeflate, m), tail_packed), 0, maxk, 1, 0,
+                          m};
+        gzip_size(n, plan);
+        return plan;
+    }
+    auto best = plan_deflate(n, desired - 18.0, cap, false, false, true);
+    auto best_bytes = gzip_size(n, best);
+    long double wanted = desired;
+    long double error = std::abs(static_cast<long double>(best_bytes) - wanted);
+    if (wanted <= static_cast<long double>(best_bytes))
+        return best;
+    auto max_m = maxk == n ? n : (maxk > 1 ? maxk - 1 : 0);
+    if (!max_m)
+        return best;
+    auto consider = [&](const EncodingPlan &cand) {
+        std::uint64_t bytes;
+        try {
+            bytes = gzip_size(n, cand);
+        } catch (const Error &e) {
+            if (e.key == "size_overflow")
+                return;
+            throw;
+        }
+        auto err = std::abs(static_cast<long double>(bytes) - wanted);
+        if (err < error) {
+            error = err;
+            best = cand;
+        }
+    };
+    auto guess = bounded_count((wanted - static_cast<long double>(best_bytes)) / 20.5L, 1, max_m);
+    auto start_m = guess > 2 ? guess - 2 : 1;
+    auto end_m = std::min(max_m, guess + 2);
+    auto try_members = [&](std::uint64_t m) {
+        if (m == n) {
+            consider(EncodingPlan{15, n, mul64(GzipSoloDeflate, n), 0, n, 1, 0, n});
+            return;
+        }
+        try {
+            auto solo_total = mul64(GzipSoloMember, m);
+            auto rem = static_cast<double>(wanted - static_cast<long double>(solo_total)) - 18.0;
+            auto tail = plan_deflate(n - m, rem, maxk - m, false, false, true);
+            consider(EncodingPlan{tail.width, add64(m, tail.blocks),
+                                  add64(mul64(GzipSoloDeflate, m), tail.packed_size),
+                                  tail.lower_blocks, add64(m, tail.fat_blocks), 1, 0, m});
+        } catch (const Error &e) {
+            if (e.key != "size_overflow")
+                throw;
+        }
+    };
+    for (auto m = start_m; m <= end_m; ++m)
+        try_members(m);
+    if (max_m > end_m)
+        try_members(max_m);
+    return best;
+}
 Checksums stream_deflate(Source &source, std::uint64_t n, const EncodingPlan &plan, Sink &output,
                          const Control &control) {
-    if (plan.width < 9 || plan.width > 15 || !plan.blocks ||
-        plan.blocks > std::max<std::uint64_t>(1, n))
-        throw Error("internal");
-    if (plan.lower_blocks > plan.blocks || (plan.lower_blocks && plan.width == 9) ||
-        plan.fat_blocks > plan.blocks - plan.lower_blocks || (plan.fat_blocks && plan.width != 15))
-        throw Error("internal");
-    BitWriter writer(output);
     Reader reader(source, n, control);
-    auto q = n / plan.blocks, r = n % plan.blocks;
-    auto fat_from = plan.blocks - plan.fat_blocks;
-    for (std::uint64_t block = 0; block < plan.blocks; ++block) {
-        control.check();
-        const auto &book = block >= fat_from
-                               ? fat_book()
-                               : book_for(plan.width - (block < plan.lower_blocks ? 1 : 0));
-        writer.put(block + 1 == plan.blocks, 1);
-        writer.bitstring(book.header, book.header_bits);
-        auto left = q + (block < r ? 1 : 0);
-        while (left) {
-            auto amount =
-                static_cast<std::size_t>(std::min<std::uint64_t>(left, reader.available()));
-            if (!amount)
-                throw Error("internal");
-            const auto *data = reader.data();
-            for (std::size_t i = 0; i < amount; ++i)
-                writer.put(book.literals[data[i]]);
-            reader.consume(amount);
-            left -= amount;
-        }
-        writer.put(book.literals[256]);
-    }
-    auto sums = reader.finish();
-    if (writer.finish() != plan.packed_size)
-        throw Error("internal");
-    return sums;
+    encode_deflate_blocks(reader, n, plan, output, control);
+    return reader.finish();
 }
 Checksums stream_lzma2(Source &source, std::uint64_t n, const EncodingPlan &plan, Sink &output,
                        const Control &control) {
@@ -807,76 +1254,255 @@ Checksums stream_lzma2(Source &source, std::uint64_t n, const EncodingPlan &plan
 }
 Checksums stream_xz(Source &source, std::uint64_t n, const EncodingPlan &plan, Sink &output,
                     const Control &control) {
-    Chunks chunks(n, plan);
     auto total = xz_size(n, plan);
-    auto check = xz_check(plan);
-    auto runs = xz_runs(n, plan);
     BufferedSink writer(output);
     CountingSink counted(writer);
-    Bytes flags{0, static_cast<std::uint8_t>(check == 32 ? 0x0a : 0x01)};
-    Bytes header{0xfd, '7', 'z', 'X', 'Z', 0};
-    append(header, flags);
-    le(header, crc32(flags), 4);
-    counted.bytes(header);
-    // Every Block: one LZMA2 filter, 64 KiB dictionary, no optional size fields.
-    Bytes block{2, 0, 0x21, 1, 8, 0, 0, 0};
-    le(block, crc32(block), 4);
     Reader reader(source, n, control);
-    for (std::uint64_t j = 0; j < plan.xz_blocks; ++j) {
-        auto start = counted.written;
-        counted.bytes(block);
-        Checksums sums;
-        Sha256 sha;
-        write_chunks(reader, chunks, j, j + 1 == plan.xz_blocks ? chunks.count : j + 1, counted,
-                     control, [&](const std::uint8_t *p, std::size_t k) {
-                         if (check == 32) {
-                             if (mbedtls_sha256_update(&sha.ctx, p, k))
-                                 throw Error("crypto");
-                         } else
-                             sums.update(p, k);
-                     });
-        counted.bytes(Bytes(static_cast<std::size_t>((4 - (counted.written - start) % 4) % 4), 0));
-        Bytes digest(check);
-        if (check == 32) {
+    if (plan.xz_streams) {
+        // Standalone 1-byte SHA-256 XZ Streams with a 4-filter chain:
+        // x86 BCJ + PowerPC BCJ + SPARC BCJ (4-byte start_offset each) + LZMA2,
+        // plus explicit verified Compressed Size (13) and Uncompressed Size (1).
+        Bytes solo_flags{0, 0x0a};
+        Bytes solo_header{0xfd, '7', 'z', 'X', 'Z', 0};
+        append(solo_header, solo_flags);
+        le(solo_header, crc32(solo_flags), 4);
+        Bytes solo_block{7, 0xc3, 13, 1,
+                         0x04, 4, 4, 0, 0, 0,
+                         0x05, 4, 4, 0, 0, 0,
+                         0x09, 4, 4, 0, 0, 0,
+                         0x21, 1, 8,
+                         0, 0, 0};
+        le(solo_block, crc32(solo_block), 4);
+        Bytes solo_index{0, 1, static_cast<std::uint8_t>(XzSoloBlockHeader + LzmaChunk + 1 + 32), 1};
+        le(solo_index, crc32(solo_index), 4);
+        Bytes solo_footer_body;
+        le(solo_footer_body, 1, 4); // (8 / 4) - 1
+        append(solo_footer_body, solo_flags);
+        Bytes solo_footer;
+        le(solo_footer, crc32(solo_footer_body), 4);
+        append(solo_footer, solo_footer_body);
+        append(solo_footer, std::string("YZ"));
+        const std::uint8_t end_and_pad[4] = {0, 0, 0, 0};
+        for (std::uint64_t s = 0; s < plan.xz_streams; ++s) {
+            control.check();
+            if (!reader.available())
+                throw Error("internal");
+            std::uint8_t byte = *reader.data();
+            reader.consume(1);
+            counted.bytes(solo_header);
+            counted.bytes(solo_block);
+            std::uint8_t chunk[LzmaChunk];
+            lzma_chunk(byte, true, chunk);
+            counted.write(chunk, LzmaChunk);
+            counted.write(end_and_pad, 4);
+            Sha256 sha;
+            if (mbedtls_sha256_update(&sha.ctx, &byte, 1))
+                throw Error("crypto");
+            Bytes digest(32);
             if (mbedtls_sha256_finish(&sha.ctx, digest.data()))
                 throw Error("crypto");
+            counted.bytes(digest);
+            counted.bytes(solo_index);
+            counted.bytes(solo_footer);
+        }
+    }
+    if (plan.xz_streams < n || !n) {
+        auto tail_n = n - plan.xz_streams;
+        EncodingPlan tail_plan{0, plan.blocks - plan.xz_streams, 0, 0,
+                               plan.fat_blocks - plan.xz_streams,
+                               plan.xz_blocks - plan.xz_streams, 0, 0};
+        Chunks chunks(tail_n, tail_plan);
+        auto check = xz_check(tail_plan);
+        auto runs = xz_runs(tail_n, tail_plan);
+        Bytes flags{0, static_cast<std::uint8_t>(check == 32 ? 0x0a : 0x01)};
+        Bytes header{0xfd, '7', 'z', 'X', 'Z', 0};
+        append(header, flags);
+        le(header, crc32(flags), 4);
+        counted.bytes(header);
+        // Every Block: one LZMA2 filter, 64 KiB dictionary, no optional size fields.
+        Bytes block{2, 0, 0x21, 1, 8, 0, 0, 0};
+        le(block, crc32(block), 4);
+        for (std::uint64_t j = 0; j < tail_plan.xz_blocks; ++j) {
+            auto start = counted.written;
+            counted.bytes(block);
+            Checksums sums;
+            Sha256 sha;
+            write_chunks(reader, chunks, j, j + 1 == tail_plan.xz_blocks ? chunks.count : j + 1,
+                         counted, control, [&](const std::uint8_t *p, std::size_t k) {
+                             if (check == 32) {
+                                 if (mbedtls_sha256_update(&sha.ctx, p, k))
+                                     throw Error("crypto");
+                             } else
+                                 sums.update(p, k);
+                         });
+            counted.bytes(
+                Bytes(static_cast<std::size_t>((4 - (counted.written - start) % 4) % 4), 0));
+            Bytes digest(check);
+            if (check == 32) {
+                if (mbedtls_sha256_finish(&sha.ctx, digest.data()))
+                    throw Error("crypto");
+            } else {
+                digest.clear();
+                le(digest, sums.crc32(), 4);
+            }
+            counted.bytes(digest);
+        }
+        // The Index lists every Block in order; streamed, since there may be billions.
+        Checksums index_sums;
+        std::uint64_t index_size = 0;
+        auto put = [&](const Bytes &value) {
+            index_sums.update(value.data(), value.size());
+            counted.bytes(value);
+            index_size += value.size();
+        };
+        put({0});
+        put(vli(tail_plan.xz_blocks));
+        for (const auto &run : runs) {
+            if (!run.count)
+                continue;
+            auto record = vli(add64(XzBlockHeader + check, run.data));
+            append(record, vli(run.input));
+            for (std::uint64_t k = 0; k < run.count; ++k) {
+                if (!(k & 0xffff))
+                    control.check();
+                put(record);
+            }
+        }
+        put(Bytes(static_cast<std::size_t>((4 - index_size % 4) % 4), 0));
+        Bytes tail;
+        le(tail, index_sums.crc32(), 4);
+        Bytes footer;
+        le(footer, index_size / 4, 4);
+        append(footer, flags);
+        le(tail, crc32(footer), 4);
+        append(tail, footer);
+        append(tail, std::string("YZ"));
+        counted.bytes(tail);
+    }
+    writer.finish();
+    if (counted.written != total)
+        throw Error("internal");
+    return reader.finish();
+}
+Checksums stream_bzip2(Source &source, std::uint64_t n, const EncodingPlan &plan, Sink &output,
+                       const Control &control) {
+    if (!n) {
+        if (plan.blocks != 0 || plan.packed_size != Bzip2Framing)
+            throw Error("internal");
+    } else if (plan.width < 2 || plan.width > 6 || plan.blocks != n || plan.lower_blocks > n ||
+               plan.fat_blocks != n - plan.lower_blocks ||
+               plan.packed_size != bzip2_size(n, plan.width, plan.lower_blocks)) {
+        throw Error("internal");
+    }
+    MsbBitWriter writer(output);
+    Reader reader(source, n, control);
+    writer.put(0x425a6839u, 32); // "BZh9"
+    std::uint32_t combined_crc = 0;
+    const auto &tables = bzip2_tables();
+    for (std::uint64_t i = 0; i < n; ++i) {
+        control.check();
+        if (!reader.available())
+            throw Error("internal");
+        std::uint8_t byte = *reader.data();
+        reader.consume(1);
+        auto block_crc = bzip2_crc32_byte(byte);
+        combined_crc = ((combined_crc << 1) | (combined_crc >> 31)) ^ block_crc;
+        bool is_lower = i < plan.lower_blocks;
+        bool domino = !is_lower || plan.width > 2;
+        unsigned g = is_lower ? (plan.width > 2 ? plan.width - 1 : 2u) : plan.width;
+        writer.put(0x314159u, 24);
+        writer.put(0x265359u, 24);
+        writer.put(block_crc, 32);
+        writer.put(0, 1);  // blockRandomised = 0
+        writer.put(0, 24); // origPtr = 0
+        writer.put(0xffffu, 16);
+        for (int k = 0; k < 16; ++k)
+            writer.put(0xffffu, 16);
+        writer.put(g, 3);
+        writer.put(1, 15); // nSelectors = 1
+        unsigned sym = byte ? static_cast<unsigned>(byte) + 1u : 0u;
+        if (!domino) {
+            writer.put((1u << g) - 2u, g);
+            for (unsigned t = 0; t < g; ++t)
+                writer.bitstring(tables.flat.delta, tables.flat.delta_bits);
+            writer.put(tables.flat.codes[sym].value, tables.flat.codes[sym].size);
+            writer.put(tables.flat.codes[257].value, tables.flat.codes[257].size);
+        } else if (sym == 0) {
+            writer.put((1u << g) - 2u, g);
+            for (unsigned t = 0; t < g; ++t)
+                writer.bitstring(tables.pass.delta, tables.pass.delta_bits);
+            writer.put(tables.pass.codes[0].value, tables.pass.codes[0].size);
+            writer.put(tables.pass.codes[257].value, tables.pass.codes[257].size);
+        } else if (sym & 1u) {
+            writer.put((1u << g) - 2u, g);
+            for (unsigned t = 0; t + 1 < g; ++t)
+                writer.bitstring(tables.pass.delta, tables.pass.delta_bits);
+            writer.bitstring(tables.odd.delta, tables.odd.delta_bits);
+            writer.put(tables.odd.codes[sym].value, tables.odd.codes[sym].size);
+            writer.put(tables.odd.codes[257].value, tables.odd.codes[257].size);
         } else {
-            digest.clear();
-            le(digest, sums.crc32(), 4);
-        }
-        counted.bytes(digest);
-    }
-    // The Index lists every Block in order; streamed, since there may be billions.
-    Checksums index_sums;
-    std::uint64_t index_size = 0;
-    auto put = [&](const Bytes &value) {
-        index_sums.update(value.data(), value.size());
-        counted.bytes(value);
-        index_size += value.size();
-    };
-    put({0});
-    put(vli(plan.xz_blocks));
-    for (const auto &run : runs) {
-        if (!run.count)
-            continue;
-        auto record = vli(add64(XzBlockHeader + check, run.data));
-        append(record, vli(run.input));
-        for (std::uint64_t k = 0; k < run.count; ++k) {
-            if (!(k & 0xffff))
-                control.check();
-            put(record);
+            writer.put((1u << (g - 1)) - 2u, g - 1);
+            for (unsigned t = 0; t + 2 < g; ++t)
+                writer.bitstring(tables.pass.delta, tables.pass.delta_bits);
+            writer.bitstring(tables.even.delta, tables.even.delta_bits);
+            writer.bitstring(tables.pass.delta, tables.pass.delta_bits);
+            writer.put(tables.even.codes[sym].value, tables.even.codes[sym].size);
+            writer.put(tables.even.codes[257].value, tables.even.codes[257].size);
         }
     }
-    put(Bytes(static_cast<std::size_t>((4 - index_size % 4) % 4), 0));
-    Bytes tail;
-    le(tail, index_sums.crc32(), 4);
-    Bytes footer;
-    le(footer, index_size / 4, 4);
-    append(footer, flags);
-    le(tail, crc32(footer), 4);
-    append(tail, footer);
-    append(tail, std::string("YZ"));
-    counted.bytes(tail);
+    writer.put(0x177245u, 24);
+    writer.put(0x385090u, 24);
+    writer.put(combined_crc, 32);
+    auto sums = reader.finish();
+    if (writer.finish() != plan.packed_size)
+        throw Error("internal");
+    return sums;
+}
+Checksums stream_gzip(Source &source, std::uint64_t n, const EncodingPlan &plan, Sink &output,
+                      const Control &control) {
+    auto total = gzip_size(n, plan);
+    Reader reader(source, n, control);
+    BufferedSink writer(output);
+    CountingSink counted(writer);
+    if (plan.gzip_members) {
+        Bytes solo_hdr{31, 139, 8, 2, 0, 0, 0, 0, 0, 255};
+        le(solo_hdr, crc32(solo_hdr) & 0xffffu, 2); // verified FHCRC
+        const auto &fat = fat_book();
+        for (std::uint64_t m = 0; m < plan.gzip_members; ++m) {
+            control.check();
+            if (!reader.available())
+                throw Error("internal");
+            std::uint8_t byte = *reader.data();
+            reader.consume(1);
+            counted.bytes(solo_hdr);
+            BitWriter bw(counted);
+            bw.put(1, 1);
+            bw.bitstring(fat.header, fat.header_bits);
+            bw.put(fat.literals[byte]);
+            bw.put(fat.literals[256]);
+            if (bw.finish() != GzipSoloDeflate)
+                throw Error("internal");
+            Checksums single;
+            single.update(&byte, 1);
+            Bytes tail;
+            le(tail, single.crc32(), 4);
+            le(tail, 1, 4);
+            counted.bytes(tail);
+        }
+    }
+    if (plan.gzip_members < n || !plan.gzip_members) {
+        auto tail_n = n - plan.gzip_members;
+        auto tail_packed = plan.packed_size - mul64(GzipSoloDeflate, plan.gzip_members);
+        EncodingPlan tail_plan{plan.width, plan.blocks - plan.gzip_members, tail_packed,
+                               plan.lower_blocks, plan.fat_blocks - plan.gzip_members};
+        counted.bytes({31, 139, 8, 0, 0, 0, 0, 0, 0, 255});
+        Checksums tail_sums;
+        encode_deflate_blocks(reader, tail_n, tail_plan, counted, control, &tail_sums);
+        Bytes tail;
+        le(tail, tail_sums.crc32(), 4);
+        le(tail, tail_n & 0xffffffffu, 4);
+        counted.bytes(tail);
+    }
     writer.finish();
     if (counted.written != total)
         throw Error("internal");
@@ -898,6 +1524,18 @@ Bytes encode_xz(const Bytes &input, const EncodingPlan &plan, const Control &con
     MemorySource source(input);
     VectorSink sink;
     stream_xz(source, input.size(), plan, sink, control);
+    return std::move(sink.data);
+}
+Bytes encode_bzip2(const Bytes &input, const EncodingPlan &plan, const Control &control) {
+    MemorySource source(input);
+    VectorSink sink;
+    stream_bzip2(source, input.size(), plan, sink, control);
+    return std::move(sink.data);
+}
+Bytes encode_gzip(const Bytes &input, const EncodingPlan &plan, const Control &control) {
+    MemorySource source(input);
+    VectorSink sink;
+    stream_gzip(source, input.size(), plan, sink, control);
     return std::move(sink.data);
 }
 } // namespace evihcra

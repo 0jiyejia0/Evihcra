@@ -4,6 +4,7 @@ Runs only inside a new temporary directory; never extracts an untrusted input.
 Python is a development dependency, not an application runtime dependency.
 """
 import argparse
+import bz2
 import gzip
 import hashlib
 import io
@@ -226,8 +227,8 @@ def main():
             assert archive.read(source.name) == source.read_bytes()
         cases.append({"case": "maximum/reference-4096", "archive_bytes": maximum.stat().st_size})
 
-        # Fat headers, LZMA-coded chunks and SHA-256 xz Blocks, at the maximum and
-        # at exact targets past the lean templates' reach.
+        # Fat headers, LZMA-coded chunks, multi-stream 4-filter xz, multi-member
+        # gzip, and BZip2 domino-chain tables at the maximum and past prior reaches.
         def xz_blocks(blob):
             assert blob[:6] == b"\xfd7zXZ\0" and blob[-2:] == b"YZ"
             backward = (struct.unpack_from("<I", blob, len(blob) - 8)[0] + 1) * 4
@@ -240,13 +241,34 @@ def main():
                 if index[at - 1] < 128:
                     return blob[7], count
 
+        def inspect_gzip_members(blob, expected, solo_count):
+            assert gzip.decompress(blob) == expected
+            pos, total_blocks = 0, 0
+            for i in range(solo_count):
+                assert blob[pos:pos + 4] == b"\x1f\x8b\x08\x02", "expected FHCRC solo member"
+                hcrc = struct.unpack_from("<H", blob, pos + 10)[0]
+                assert hcrc == (zlib.crc32(blob[pos:pos + 10]) & 0xFFFF)
+                raw = blob[pos + 12:pos + 302]
+                total_blocks += inspect_deflate(raw, expected[i:i + 1])
+                crc, isize = struct.unpack_from("<II", blob, pos + 302)
+                assert crc == (zlib.crc32(expected[i:i + 1]) & 0xFFFFFFFF) and isize == 1
+                pos += 310
+            if solo_count < len(expected) or solo_count == 0:
+                assert blob[pos:pos + 10] == b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
+                total_blocks += inspect_deflate(blob[pos + 10:-8], expected[solo_count:])
+            else:
+                assert pos == len(blob)
+            return total_blocks
+
         for payload in (samples[1], samples[2], samples[3][:3000]):
             source.write_bytes(payload)
             for fmt, codec, options in [("zip", "deflate", ["--maximize"]), ("zip", "deflate", ["--target", "25000"]),
-                                        ("gzip", "deflate", ["--maximize"]), ("zlib", "deflate", ["--target", "20000"]),
+                                        ("gzip", "deflate", ["--maximize"]), ("gzip", "deflate", ["--target", "30000"]),
+                                        ("zlib", "deflate", ["--target", "20000"]),
                                         ("7z", "deflate", ["--maximize"]), ("7z", "lzma2", ["--maximize"]),
                                         ("7z", "lzma2", ["--target", "1000"]), ("xz", "lzma2", ["--maximize"]),
-                                        ("xz", "lzma2", ["--target", "900"]), ("xz", "lzma2", ["--target", "4000"])]:
+                                        ("xz", "lzma2", ["--target", "900"]), ("xz", "lzma2", ["--target", "4000"]),
+                                        ("xz", "lzma2", ["--target", "9000"])]:
                 dest = root / f"wide-{len(payload)}-{codec}-{options[-1]}.{fmt}"
                 result = cli("create", [source], dest, "--format", fmt, "--codec", codec, *options)
                 blob = dest.read_bytes()
@@ -262,16 +284,27 @@ def main():
                         raw = blob[30 + name_size + extra_size:30 + name_size + extra_size + info.compress_size]
                         assert inspect_deflate(raw, payload) == stream["blocks"]
                 elif fmt == "gzip":
-                    assert gzip.decompress(blob) == payload and inspect_deflate(blob[10:-8], payload) == stream["blocks"]
+                    assert inspect_gzip_members(blob, payload, stream["gzip_members"]) == stream["blocks"]
                 elif fmt == "zlib":
                     assert zlib.decompress(blob) == payload and inspect_deflate(blob[2:-4], payload) == stream["blocks"]
                 elif fmt == "xz":
                     assert lzma.decompress(blob) == payload
-                    check, blocks = xz_blocks(blob)
-                    assert blocks == stream["xz_blocks"] and check == (0x0a if blocks > 1 else 0x01)
-                    if blocks > 1:
+                    if stream["xz_streams"] == 0:
+                        check, blocks = xz_blocks(blob)
+                        assert blocks == stream["xz_blocks"] and check == (0x0a if blocks > 1 else 0x01)
+                    else:
+                        s = stream["xz_streams"]
+                        assert blob[:6] == b"\xfd7zXZ\0" and blob[7] == 0x0a
+                        assert blob[s * 112 - 2:s * 112] == b"YZ"
+                        if s == len(payload):
+                            assert len(blob) == s * 112
+                        else:
+                            check, tail_blocks = xz_blocks(blob[s * 112:])
+                            assert s + tail_blocks == stream["xz_blocks"]
+                    if stream["xz_blocks"] > 1 or stream["xz_streams"] > 0:
                         corrupt = bytearray(blob)
-                        corrupt[12 + 12 + 16] ^= 1  # first Block's SHA-256 after 1-byte LZMA2 data and padding
+                        # First Block's SHA-256: offset 12+32+16 in 4-filter stream, else 12+12+16
+                        corrupt[12 + (32 if stream["xz_streams"] else 12) + 16] ^= 1
                         try:
                             lzma.decompress(bytes(corrupt))
                         except lzma.LZMAError:
@@ -286,6 +319,54 @@ def main():
                     assert [p.read_bytes() for p in out.iterdir()] == [payload]
                 cases.append({"case": f"wide/{fmt}/{codec}/{' '.join(options)}/{len(payload)}",
                               "archive_bytes": len(blob), "ratio": result["ratio_percent"]})
+
+        # BZip2 codec (ZIP Method 12, 7z 04 02 02, bz2, tar.bz2) with domino-chain tables.
+        bz_source = root / "bz-sample.bin"
+        for payload in (b"", b"\xff", bytes(range(256))):
+            bz_source.write_bytes(payload)
+            for fmt, options in [("zip", ["--codec", "bzip2", "--maximize"]),
+                                 ("zip", ["--codec", "bzip2", "--target", "200000"]),
+                                 ("zip", ["--codec", "bzip2", "--pure"]),
+                                 ("7z", ["--codec", "bzip2", "--maximize"]),
+                                 ("bz2", ["--maximize"]),
+                                 ("bz2", ["--target", "200000"])]:
+                dest = root / f"bzip2-{len(payload)}-{options[-1].lstrip('-')}.{fmt}"
+                result = cli("create", [bz_source], dest, "--format", fmt, *options)
+                blob = dest.read_bytes()
+                assert len(blob) == result["archive_bytes"]
+                if fmt == "zip":
+                    with zipfile.ZipFile(dest) as archive:
+                        assert archive.read(bz_source.name) == payload
+                        if payload:
+                            assert archive.infolist()[0].compress_type == zipfile.ZIP_BZIP2
+                    assert (unpack7(dest) / bz_source.name).read_bytes() == payload
+                elif fmt == "7z":
+                    assert (unpack7(dest) / bz_source.name).read_bytes() == payload
+                else:
+                    assert bz2.decompress(blob) == payload
+                    out = unpack7(dest)
+                    assert [p.read_bytes() for p in out.iterdir()] == [payload]
+                cases.append({"case": f"bzip2/{fmt}/{' '.join(options)}/{len(payload)}",
+                              "archive_bytes": len(blob), "ratio": result["ratio_percent"]})
+        bz_source.write_bytes(bytes(range(64)))
+        for fmt, encryption, password in [("zip", "aes256", "bz-pass-2026"),
+                                          ("zip", "zipcrypto", "bz-pass-2026"),
+                                          ("7z", "aes256", "测试-bz-2026")]:
+            dest = root / f"bzip2-enc-{fmt}-{encryption}.{fmt}"
+            result = cli("create", [bz_source], dest, "--format", fmt, "--codec", "bzip2",
+                         "--encryption", encryption, "--maximize", password=password)
+            assert dest.stat().st_size == result["archive_bytes"]
+            assert (unpack7(dest, password) / bz_source.name).read_bytes() == bz_source.read_bytes()
+            cases.append({"case": f"bzip2/encrypted/{fmt}/{encryption}", "archive_bytes": dest.stat().st_size})
+        tbz = root / "directory.tar.bz2"
+        tbz_result = cli("create", [directory], tbz, "--format", "tar.bz2", "--pure")
+        assert tbz.stat().st_size == tbz_result["archive_bytes"]
+        raw_tar = bz2.decompress(tbz.read_bytes())
+        with tarfile.open(fileobj=io.BytesIO(raw_tar)) as archive:
+            actual = {m.name: archive.extractfile(m).read() for m in archive if m.isfile()}
+            assert actual == expected
+            assert archive.getmember(directory.name + "/空目录").isdir()
+        cases.append({"case": "bzip2/tar.bz2/directory", "archive_bytes": tbz.stat().st_size})
         # Decoder failures must actually be detected (CRC corruption injection).
         corrupt = bytearray((root / "normal-2.gzip").read_bytes())
         corrupt[-8] ^= 1

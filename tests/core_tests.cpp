@@ -43,19 +43,56 @@ int main() {
                           .size() == 13,
                   "LZMA chunk size is independent of the byte");
         auto x = plan_xz(4096, 0, 4096, true, false);
-        check(x.xz_blocks == 4096 && x.fat_blocks == 4096 && xz_size(4096, x) == 4096 * 62 + 32,
-              "xz maximum: one SHA-256 Block per byte");
+        check(x.xz_blocks == 4096 && x.fat_blocks == 4096 && x.xz_streams == 4096 &&
+                  xz_size(4096, x) == 4096 * 112,
+              "xz maximum: one 4-filter SHA-256 Stream per byte");
         auto xz = encode_xz(Bytes(4096, 3), x);
         check(xz.size() == xz_size(4096, x) && xz[7] == 0x0a, "xz maximum encodes with SHA-256");
         auto single = plan_xz(4096, 4096 * 2, 4096, false, false);
-        check(single.xz_blocks == 1 && !single.fat_blocks &&
+        check(single.xz_blocks == 1 && !single.fat_blocks && !single.xz_streams &&
                   encode_xz(Bytes(4096, 1), single)[7] == 1,
               "Low xz targets keep one CRC32 Block");
-        for (double want : {4096.0 * 9, 4096.0 * 30})
+        auto mid_xz = plan_xz(4096, 4096 * 30, 0, false, false);
+        check(!mid_xz.xz_streams && mid_xz.xz_blocks > 1,
+              "Targets within 6200% keep single-stream multi-block xz");
+        for (double want : {4096.0 * 9, 4096.0 * 30, 4096.0 * 90})
             check(
                 std::abs(static_cast<double>(xz_size(4096, plan_xz(4096, want, 0, false, false))) -
                          want) <= 2,
                 "xz targets land within two bytes");
+        auto gz_max = plan_gzip(4096, 0, 4096, true, false);
+        check(gz_max.gzip_members == 4096 && gzip_size(4096, gz_max) == 4096 * 310 &&
+                  encode_gzip(Bytes(4096, 5), gz_max).size() == 4096 * 310,
+              "gzip maximum: concatenated 1-byte FHCRC+fat members (310 B/B)");
+        auto gz_in_reach = plan_gzip(4096, 4096 * 250, 0, false, false);
+        check(!gz_in_reach.gzip_members &&
+                  std::abs(static_cast<double>(gzip_size(4096, gz_in_reach)) - 4096.0 * 250) <= 2,
+              "gzip targets within 28950% keep a single member");
+        auto gz_beyond = plan_gzip(4096, 4096 * 300, 0, false, false);
+        check(gz_beyond.gzip_members > 0 &&
+                  std::abs(static_cast<double>(gzip_size(4096, gz_beyond)) - 4096.0 * 300) <= 2 &&
+                  encode_gzip(Bytes(4096, 6), gz_beyond).size() == gzip_size(4096, gz_beyond),
+              "gzip targets past 28950% land within two bytes");
+        // BZip2: exact byte-value-independent domino-chain (6 tables = 5223 B/B) and flat (pure).
+        check(encode_bzip2({}, plan_bzip2(0, 0, 0, true, false)).size() == 14, "Empty BZip2 stream");
+        for (unsigned value = 0; value < 256; ++value)
+            check(encode_bzip2({static_cast<std::uint8_t>(value)},
+                               plan_bzip2(1, 0, 1, true, false))
+                          .size() == 14 + 5223,
+                  "BZip2 1-byte domino block size is independent of the byte");
+        auto bz_max = plan_bzip2(64, 0, 64, true, false);
+        check(bz_max.width == 6 && bz_max.fat_blocks == 64 &&
+                  bz_max.packed_size == 14 + 64 * 5223 &&
+                  encode_bzip2(Bytes(64, 11), bz_max).size() == bz_max.packed_size,
+              "BZip2 maximum length (5223 B/B)");
+        auto bz_pure = plan_bzip2(64, 0, 64, false, true);
+        check(bz_pure.width == 2 && bz_pure.lower_blocks == 64 &&
+                  bz_pure.packed_size == 14 + (64 * 1018 + 7) / 8 &&
+                  encode_bzip2(Bytes(64, 12), bz_pure).size() == bz_pure.packed_size,
+              "BZip2 pure flat length");
+        auto bz_mid = plan_bzip2(64, 64 * 2000, 0, false, false);
+        check(encode_bzip2(Bytes(64, 13), bz_mid).size() == bz_mid.packed_size,
+              "BZip2 mid-range target encodes to exact planned size");
         check(encode_lzma2({}, plan_lzma2(0, 0, 1, false, false)) == Bytes{0}, "Empty LZMA2 EOS");
         const auto large = (1ull << 32) + 257;
         auto unlimited = plan_deflate(large, 0, 0, true, false);
@@ -65,23 +102,25 @@ int main() {
         check(large_lzma.blocks == large && large_lzma.packed_size == 12 * large + 1,
               "LZMA2 large-file planning has no input cap");
         auto large_xz = plan_xz(large, 0, 0, true, false);
-        check(large_xz.xz_blocks == large && xz_size(large, large_xz) > 62 * large,
+        check(large_xz.xz_streams == large && xz_size(large, large_xz) == 112 * large,
               "xz large-file planning has no input cap");
-        // The xz Index is limited to 16 GiB (32-bit Backward Size): past about
-        // 8.6e9 Blocks the planner stops adding Blocks instead of wrapping.
+        auto large_bz = plan_bzip2(large, 0, 0, true, false);
+        check(large_bz.blocks == large && large_bz.packed_size == 14 + 5223 * large,
+              "BZip2 large-file planning has no input cap");
+        // Multi-stream xz bypasses the single-stream 16 GiB Index cap on maximize,
+        // while an oversized single-stream Index is still refused instead of wrapping.
         auto huge = 1ull << 33;
-        auto capped = plan_xz(huge, 0, 0, true, false);
-        check(capped.xz_blocks < huge && xz_size(huge, capped) > 61 * huge,
-              "xz Block count respects the Index limit");
-        auto wrapped = capped;
-        wrapped.xz_blocks = huge;
+        auto huge_xz = plan_xz(huge, 0, 0, true, false);
+        check(huge_xz.xz_streams == huge && xz_size(huge, huge_xz) == 112 * huge,
+              "Multi-stream xz maximize scales past 16 GiB Index limit");
+        EncodingPlan wrapped{0, huge, 0, 0, huge, huge, 0, 0};
         bool refused = false;
         try {
             xz_size(huge, wrapped);
         } catch (const Error &e) {
             refused = e.key == "size_overflow";
         }
-        check(refused, "xz Index beyond 16 GiB is refused");
+        check(refused, "Single-stream xz Index beyond 16 GiB is refused");
         auto vast = 1ull << 61;
         auto vast_size = xz_size(vast, plan_xz(vast, vast * 1.5, 0, false, false));
         check(vast_size > vast / 2 * 3 - 4096 && vast_size < vast / 2 * 3 + 4096,
