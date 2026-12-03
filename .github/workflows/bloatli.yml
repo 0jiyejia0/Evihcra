@@ -14,7 +14,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y brotli qt6-base-dev
       - name: Configure
-        run: cmake -S . -B build/bloatli -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build/bloatli -G Ninja -DCMAKE_BUILD_TYPE=Release -DEVIHCRA_GUI=OFF
       - name: Build
         run: cmake --build build/bloatli --config Release --parallel 3
       - name: Run core and Bloatli tests

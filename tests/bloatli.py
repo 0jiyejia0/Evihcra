@@ -31,7 +31,9 @@ def main():
         return json.loads(proc.stdout)
 
     with tempfile.TemporaryDirectory() as td:
-        root = Path(td)
+        # macOS temp dirs live under /var, a symlink to /private/var. The core
+        # refuses symlinked input paths, so resolve before handing paths to it.
+        root = Path(td).resolve()
         # Keep the input path ASCII: the external Google Brotli CLI on Windows
         # cannot open non-ASCII argv paths. Unicode archive names are covered
         # by the interoperability suite.
