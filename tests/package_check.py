@@ -69,7 +69,7 @@ def main():
         target = prefix.removeprefix('Evihcra-' + version + '-')
         if target == 'macos-universal':
             binaries = {'Evihcra.app/Contents/' + n for n in (
-                'Info.plist', 'MacOS/Evihcra', 'Resources/AppIcon.icns',
+                'Info.plist', 'MacOS/Evihcra',                 'Resources/AppIcon.icns', 'Resources/brotli-license.txt',
                 'Resources/icon.png', 'Resources/contribution.jpg', '_CodeSignature/CodeResources')}
         else:
             binaries = {entry['destination'] for entry in manifest['user_package']['targets'][target]}
