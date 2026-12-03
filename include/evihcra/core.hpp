@@ -114,6 +114,9 @@ Bytes encode_gzip(const Bytes &, const EncodingPlan &, const Control & = {});
 std::string text(const std::string &key, const std::string &language = "zh");
 const std::vector<std::string> &languages();
 bool supported_language(const std::string &);
+// Normalize a BCP-47 / POSIX locale tag (e.g. "zh-CN", "ja_JP", "en-US") to
+// one of languages(); unknown or empty tags fall back to "en".
+std::string language_from_locale(const std::string &locale_tag);
 std::string language_name(const std::string &);
 std::string json_escape(const std::string &);
 std::string plan_json(const Plan &, const Options &, bool written);

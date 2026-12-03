@@ -203,6 +203,10 @@ void invalidate_result() {
     render_result();
 }
 void load_settings() {
+    // Detect the system UI language first; a saved preference below overrides it.
+    wchar_t locale[LOCALE_NAME_MAX_LENGTH]{};
+    if (GetUserDefaultLocaleName(locale, LOCALE_NAME_MAX_LENGTH))
+        app.lang = language_from_locale(fs::path(locale).u8string());
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\EternalBlaze\\Evihcra", 0, KEY_QUERY_VALUE,
                       &key) != ERROR_SUCCESS)

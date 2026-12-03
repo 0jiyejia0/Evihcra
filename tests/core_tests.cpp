@@ -13,6 +13,14 @@ int main() {
     try {
         Bytes sample{'1', '2', '3', '4', '5', '6', '7', '8', '9'};
         check(crc32(sample) == 0xcbf43926, "CRC32 standard check value");
+        // System language detection: primary subtag wins, unknown defaults to English.
+        check(language_from_locale("zh-CN") == "zh" && language_from_locale("zh_Hans_CN") == "zh" &&
+                  language_from_locale("ja-JP") == "ja" && language_from_locale("ko_KR") == "ko" &&
+                  language_from_locale("fr-FR.UTF-8") == "fr" && language_from_locale("ru_RU") == "ru" &&
+                  language_from_locale("ar-SA") == "ar" && language_from_locale("tr-TR") == "tr" &&
+                  language_from_locale("en-US") == "en" && language_from_locale("de-DE") == "en" &&
+                  language_from_locale("") == "en",
+              "Locale normalization with English fallback");
         check(adler32(sample) == 0x091e01de, "Adler32 independent vector");
         // Maximum: one fat block per byte, 2316 bits each (2286-bit header,
         // 15-bit literal, 15-bit end-of-block).

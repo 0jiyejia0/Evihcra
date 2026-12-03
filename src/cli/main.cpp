@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <csignal>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -177,7 +178,22 @@ int decode_command(const std::vector<std::string> &args, const std::string &lang
     return 0;
 }
 int run(const std::vector<std::string> &args) {
-    std::string lang = "zh";
+    // Detect the system language; an explicit --lang below overrides it.
+    std::string lang;
+#ifdef _WIN32
+    wchar_t locale[LOCALE_NAME_MAX_LENGTH]{};
+    if (GetUserDefaultLocaleName(locale, LOCALE_NAME_MAX_LENGTH))
+        lang = language_from_locale(utf8(fs::path(locale)));
+#else
+    const char *env_locale = std::getenv("LC_ALL");
+    if (!env_locale || !*env_locale)
+        env_locale = std::getenv("LC_MESSAGES");
+    if (!env_locale || !*env_locale)
+        env_locale = std::getenv("LANG");
+    lang = language_from_locale(env_locale ? env_locale : "");
+#endif
+    if (lang.empty())
+        lang = "en";
     bool json = false;
     for (std::size_t i = 1; i < args.size(); ++i) {
         if (args[i] == "--json")

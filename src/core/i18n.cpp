@@ -2,6 +2,7 @@
 #include <map>
 #include <array>
 #include <algorithm>
+#include <cctype>
 
 namespace evihcra {
 const std::vector<std::string> &languages() {
@@ -10,6 +11,27 @@ const std::vector<std::string> &languages() {
 }
 bool supported_language(const std::string &language) {
     return std::find(languages().begin(), languages().end(), language) != languages().end();
+}
+std::string language_from_locale(const std::string &locale_tag) {
+    // Keep only the primary language subtag, lower-cased. Handles both BCP-47
+    // ("zh-Hans-CN") and POSIX ("zh_CN.UTF-8") forms.
+    std::string tag;
+    for (unsigned char c : locale_tag) {
+        if (c == '-' || c == '_' || c == '.' || c == '@' || c == ' ')
+            break;
+        tag.push_back(static_cast<char>(std::tolower(c)));
+    }
+    if (tag == "zh" || tag == "en" || tag == "ja" || tag == "ko" || tag == "fr" ||
+        tag == "ru" || tag == "ar" || tag == "tr")
+        return tag;
+    // Common legacy aliases that are not the primary subtag.
+    if (tag == "ch" || tag == "cn")
+        return "zh";
+    if (tag == "jp")
+        return "ja";
+    if (tag == "kr")
+        return "ko";
+    return "en";
 }
 std::string language_name(const std::string &language) {
     static const std::map<std::string, std::string> names{
@@ -28,9 +50,11 @@ std::string text(const std::string &key, const std::string &language) {
     if (key == "help" || key == "ui_help") {
         std::string intro = text("help_intro", language);
         return intro + "\n\nEvihcra <create|plan> INPUT... -o OUTPUT\n"
-               "  --format zip|7z|gzip|zlib|xz|br|tar.gz|tar.xz|tar.zlib|tar.br|docx|xlsx|pptx\n"
+               "  --format zip|7z|gzip|zlib|xz|bz2|tar.bz2|br|tar.br|tar.gz|tar.xz|tar.zlib|docx|xlsx|pptx\n"
                "  --target 300 --tolerance 0.1 | --maximize | --pure\n"
-               "  --codec deflate|lzma2|bloatli\n  Bloatli (.br / .tar.br): -q, --quality 0..11 (default 11)\n  decompress FILE.br [-o FILE] | test FILE.br\n"
+               "  --codec deflate|lzma2|bzip2|bloatli\n"
+               "  Bloatli (.br / .tar.br): -q, --quality 0..11 (default 11)\n"
+               "  decompress FILE.br [-o FILE] | test FILE.br\n"
                "  --encryption none|aes256|zipcrypto\n"
                "  --ask-password | --password-stdin\n"
                "  --max-blocks N --max-input-mib N --max-output-mib N (0 = ∞)\n"

@@ -239,9 +239,9 @@ struct Job {
     _labels = [NSMapTable weakToStrongObjectsMapTable];
     _inputs = [[NSMutableArray alloc] init];
     NSString *savedLanguage = [NSUserDefaults.standardUserDefaults stringForKey:@"language"];
-    NSString *systemLanguage = [NSLocale.preferredLanguages.firstObject componentsSeparatedByString:@"-"].firstObject;
+    NSString *systemLanguage = NSLocale.preferredLanguages.firstObject;
     NSString *preferred = savedLanguage ? savedLanguage : systemLanguage;
-    _language = preferred ? preferred.UTF8String : "zh";
+    _language = evihcra::language_from_locale(preferred ? preferred.UTF8String : "").c_str();
     if (!evihcra::supported_language(_language))
         _language = "en";
 

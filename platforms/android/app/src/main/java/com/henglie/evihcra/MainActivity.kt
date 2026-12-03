@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.io.InputStream
@@ -40,7 +41,17 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
     val directory = File(context.cacheDir.canonicalFile, "task-${UUID.randomUUID()}").apply { mkdirs() }
     var paths by mutableStateOf(listOf<File>())
     var busy by mutableStateOf(false)
-    var language by mutableStateOf(prefs.getString("language", "zh") ?: "zh")
+    private fun systemLanguage(): String {
+        val tag = Locale.getDefault().language.lowercase(Locale.ROOT)
+        return when (tag) {
+            "zh", "en", "ja", "ko", "fr", "ru", "ar", "tr" -> tag
+            "cn", "ch" -> "zh"
+            "jp" -> "ja"
+            "kr" -> "ko"
+            else -> "en"
+        }
+    }
+    var language by mutableStateOf(prefs.getString("language", null) ?: systemLanguage())
     var theme by mutableStateOf(prefs.getString("theme", "system") ?: "system")
     var format by mutableStateOf("zip")
     var codec by mutableStateOf("deflate")
