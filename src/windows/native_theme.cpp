@@ -53,7 +53,7 @@ std::wstring caption(HWND h) {
 void fill(HDC dc, const RECT &r, COLORREF c) {
     Gdiplus::Graphics g(dc);
     Gdiplus::SolidBrush brush(color(c));
-    g.FillRectangle(&brush, r.left, r.top, r.right - r.left, r.bottom - r.top);
+    g.FillRectangle(&brush, Gdiplus::Rect(r.left, r.top, r.right - r.left, r.bottom - r.top));
 }
 void label(HDC dc, RECT r, const std::wstring &text, const Theme &t, COLORREF c, UINT flags) {
     auto old = SelectObject(dc, t.font);
@@ -145,9 +145,10 @@ void header_paint(HWND h, HDC target, const Theme &t) {
         {
             Gdiplus::Graphics g(buffer.dc);
             Gdiplus::Pen pen(color(t.border));
-            g.DrawLine(&pen, cell.right - 1, cell.top + t.px(4), cell.right - 1,
-                       cell.bottom - t.px(4));
-            g.DrawLine(&pen, cell.left, cell.bottom - 1, cell.right, cell.bottom - 1);
+            g.DrawLine(&pen, Gdiplus::Point(cell.right - 1, cell.top + t.px(4)),
+                       Gdiplus::Point(cell.right - 1, cell.bottom - t.px(4)));
+            g.DrawLine(&pen, Gdiplus::Point(cell.left, cell.bottom - 1),
+                       Gdiplus::Point(cell.right, cell.bottom - 1));
         }
         cell.left += t.px(6);
         cell.right -= t.px(6);
@@ -177,7 +178,8 @@ void tabs_paint(HWND h, HDC target, const Theme &t) {
             outline(g, cell, t.border);
             if (i == selected) {
                 Gdiplus::Pen pen(color(t.accent), static_cast<float>(t.px(2)));
-                g.DrawLine(&pen, cell.left, cell.bottom - 1, cell.right, cell.bottom - 1);
+                g.DrawLine(&pen, Gdiplus::Point(cell.left, cell.bottom - 1),
+                           Gdiplus::Point(cell.right, cell.bottom - 1));
             }
         }
         RECT textRect = cell;
@@ -380,7 +382,7 @@ void paint_group(HDC dc, const RECT &r, const std::wstring &caption, const Theme
 void paint_separator(HDC dc, const RECT &r, const Theme &t) {
     Gdiplus::Graphics g(dc);
     Gdiplus::Pen pen(color(t.border));
-    g.DrawLine(&pen, r.left, r.top, r.right, r.top);
+    g.DrawLine(&pen, Gdiplus::Point(r.left, r.top), Gdiplus::Point(r.right, r.top));
 }
 void paint_empty_list(HDC dc, const RECT &r, const std::wstring &value, const Theme &t) {
     RECT text = r;

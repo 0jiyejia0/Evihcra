@@ -23,6 +23,9 @@ bool is_seven(const Options &o) {
 bool is_xz(const Options &o) {
     return o.format == "xz" || o.format == "tar.xz";
 }
+bool is_brotli(const Options &o) {
+    return o.format == "br" || o.format == "tar.br";
+}
 bool is_gzip(const Options &o) {
     return o.format == "gzip" || o.format == "tar.gz";
 }
@@ -37,11 +40,15 @@ std::uint64_t crypt_size(std::uint64_t n, const Options &o, bool directory = fal
     return add64(n, o.encryption == "aes256" ? 28 : 12);
 }
 void validate(const Options &o) {
-    const std::set<std::string> formats{"zip", "7z",     "gzip",   "zlib",
-                                        "xz",  "tar.gz", "tar.xz", "tar.zlib", "docx", "xlsx", "pptx"};
+    const std::set<std::string> formats{"zip",    "7z",     "gzip",     "zlib", "xz",
+                                        "tar.gz", "tar.xz", "tar.zlib", "docx", "xlsx",
+                                        "pptx",   "br",     "tar.br"};
+    if (o.bloatli_quality < 0 || o.bloatli_quality > 11 ||
+        (!is_brotli(o) && o.bloatli_quality != 11))
+        throw Error("bloatli_level_invalid");
     if (!formats.count(o.format))
         throw Error("format", o.format);
-    if (o.codec != "deflate" && o.codec != "lzma2")
+    if (o.codec != "deflate" && o.codec != "lzma2" && !(is_brotli(o) && o.codec == "bloatli"))
         throw Error("codec");
     if (o.codec == "lzma2" && !is_seven(o) && !is_xz(o))
         throw Error("codec");
@@ -466,6 +473,8 @@ std::uint64_t size_of(const Plan &p, const Options &o) {
                 size = add64(size, crypt_size(p.streams[i].packed_size, o));
         return size;
     }
+    if (is_brotli(o))
+        return p.streams[0].packed_size;
     if (is_xz(o))
         return xz_size(p.stream_size, p.streams[0]);
     return add64(p.streams[0].packed_size, is_gzip(o) ? 18 : 6);
@@ -654,12 +663,17 @@ void make_seven(AtomicOutput &output, const Plan &p, const Options &o, const Con
     append(prefix, start);
     output.patch(0, prefix);
 }
-void make_wrapper(AtomicOutput &output, const Plan &p, const Options &o, const Control &control) {
-    std::unique_ptr<Source> source;
+std::unique_ptr<Source> wrapper_source(const Plan &p, const Control &control) {
     if (p.uses_tar)
-        source = std::make_unique<TarSource>(p, control);
-    else
-        source = std::make_unique<FileSource>(p.members[0], control);
+        return std::make_unique<TarSource>(p, control);
+    return std::make_unique<FileSource>(p.members[0], control);
+}
+void make_wrapper(AtomicOutput &output, const Plan &p, const Options &o, const Control &control) {
+    auto source = wrapper_source(p, control);
+    if (is_brotli(o)) {
+        stream_bloatli(*source, p.stream_size, p.streams[0], output, control);
+        return;
+    }
     if (is_xz(o)) {
         stream_xz(*source, p.stream_size, p.streams[0], output, control);
         return;
@@ -718,7 +732,7 @@ Plan plan_archive(const Options &o, const Control &control) {
     // cannot reach the target for the whole archive, so in-reach targets keep
     // their earlier output byte for byte (xz stages its own search).
     bool wide = o.maximize;
-    if (!o.maximize && !o.pure && !is_xz(o)) {
+    if (!o.maximize && !o.pure && !is_xz(o) && !is_brotli(o)) {
         try {
             for (std::size_t i = 0; i < p.streams.size(); ++i) {
                 auto n = is_zip(o) || is_seven(o) ? p.members[i].size : p.stream_size;
@@ -741,14 +755,41 @@ Plan plan_archive(const Options &o, const Control &control) {
     std::uint64_t last_size = UINT64_MAX;
     for (int pass = 0; pass < 8; ++pass) {
         control.check();
-        // xz planning sizes its own container (Block count and checks vary).
-        auto available =
-            is_xz(o) ? desired : desired - static_cast<double>(size_of(p, o) - raw_size(p));
+        // XZ and Brotli planners price their complete output streams.
+        auto available = (is_xz(o) || is_brotli(o))
+                             ? desired
+                             : desired - static_cast<double>(size_of(p, o) - raw_size(p));
         for (std::size_t i = 0; i < p.streams.size(); ++i) {
             control.check();
             auto n = is_zip(o) || is_seven(o) ? p.members[i].size : p.stream_size;
             if (!n && (is_zip(o) || is_seven(o)))
                 continue;
+            if (is_brotli(o)) {
+                const int quality = o.bloatli_quality;
+                const bool full_trees = quality >= 10;
+                const bool dictionary = quality == 9 || quality == 11;
+                // Lower presets target 2^quality times the encoded input stream.
+                // An explicit archive target can request a smaller stream at any level.
+                const bool capped = quality >= 1 && quality <= 7;
+                double wanted = available;
+                if (capped) {
+                    const double preset = std::ldexp(static_cast<double>(n), quality);
+                    wanted = o.maximize ? preset : std::min(preset, available);
+                }
+                auto base =
+                    plan_bloatli(n, wanted, o.max_blocks, o.maximize && !capped && quality > 0,
+                                 o.pure || quality == 0, full_trees);
+                // Below the literal ceiling a dictionary scan cannot improve the size.
+                auto threshold = static_cast<long double>(base.packed_size) + (full_trees ? 0 : 82);
+                if (dictionary && base.fat_blocks && (o.maximize || wanted > threshold)) {
+                    if (o.max_output && base.packed_size > o.max_output)
+                        throw Error("output_budget");
+                    auto source = wrapper_source(p, control);
+                    base = plan_bloatli_dictionary(*source, n, base, wanted, o.maximize, control);
+                }
+                p.streams[i] = base;
+                continue;
+            }
             auto share =
                 (is_zip(o) || is_seven(o))
                     ? (p.stream_size ? available * (static_cast<double>(n) / p.stream_size) : 0)
@@ -765,7 +806,7 @@ Plan plan_archive(const Options &o, const Control &control) {
             best_size = size;
             best_error = error;
         }
-        if (o.maximize || o.pure || size == last_size || error == 0)
+        if (o.maximize || o.pure || is_brotli(o) || size == last_size || error == 0)
             break;
         last_size = size;
     }
@@ -893,7 +934,12 @@ std::string plan_json(const Plan &p, const Options &o, bool written) {
         auto &e = p.streams[i];
         out << "{\"literal_bits\":" << e.width << ",\"blocks\":" << e.blocks
             << ",\"packed_bytes\":" << e.packed_size << ",\"lower_width_blocks\":" << e.lower_blocks
-            << ",\"fat_blocks\":" << e.fat_blocks << ",\"xz_blocks\":" << e.xz_blocks << '}';
+            << ",\"fat_blocks\":" << e.fat_blocks << ",\"xz_blocks\":" << e.xz_blocks;
+        if (is_brotli(o))
+            out << ",\"codec\":\"bloatli\",\"quality\":" << o.bloatli_quality
+                << ",\"dictionary_blocks\":" << e.bloatli_dictionary_blocks
+                << ",\"full_mandatory_trees\":" << (e.bloatli_full_trees ? "true" : "false");
+        out << '}';
     }
     out << "]}";
     return out.str();

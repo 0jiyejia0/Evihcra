@@ -13,6 +13,12 @@ unmodified. The project configuration is src/core/crypto_config.h.
 Source archive SHA256:
 b7cbbfb717f0c38521192d7954a2eb6b7ada5a10a44f72dadbae6655e7300023
 
+Google Brotli 1.2.1, decoder and common sources
+Copyright The Brotli Authors. Distributed under the MIT license.
+Source: https://github.com/google/brotli/tree/db24a98aed38a16de78cc05ca15cdd8dc2a0d92d
+License: third_party/brotli/LICENSE. Files are unmodified; checksums are
+listed in third_party/brotli/SHA256SUMS. Bloatli's encoder is project code.
+
 7-Zip is used only as an independent development-time test decoder.
 No 7-Zip or UnRAR source code or executable is linked into the application.
 

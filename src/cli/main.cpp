@@ -62,7 +62,8 @@ std::string infer(const fs::path &p) {
     auto s = utf8(p);
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    for (auto suffix : {"tar.zlib", "tar.gz", "tar.xz", "zip", "7z", "zlib", "xz", "gz", "docx", "xlsx", "pptx"}) {
+    for (auto suffix : {"tar.zlib", "tar.gz", "tar.xz", "tar.br", "br", "zip", "7z", "zlib", "xz",
+                        "gz", "docx", "xlsx", "pptx"}) {
         std::string ext = "." + std::string(suffix);
         if (s.size() >= ext.size() && s.compare(s.size() - ext.size(), ext.size(), ext) == 0)
             return std::string(suffix) == "gz" ? "gzip" : suffix;
@@ -123,6 +124,58 @@ std::string read_password(bool interactive, const std::string &lang) {
         p.pop_back();
     return p;
 }
+int decode_command(const std::vector<std::string> &args, const std::string &lang, bool json) {
+    const bool test = args[1] == "test";
+    fs::path input, output;
+    std::uint64_t max_input = 0, max_output = 0;
+    bool positional = false;
+    for (std::size_t i = 2; i < args.size(); ++i) {
+        const auto &a = args[i];
+        auto value = [&]() -> const std::string & {
+            if (++i == args.size())
+                throw Error("argument", a);
+            return args[i];
+        };
+        if (!positional && a == "--")
+            positional = true;
+        else if (!positional && (a == "-o" || a == "--output")) {
+            if (test || !output.empty())
+                throw Error("argument", a);
+            output = fs::u8path(value());
+            if (output.empty())
+                throw Error("output_required");
+        } else if (!positional && a == "--max-input-mib")
+            max_input = mebibytes(value());
+        else if (!positional && a == "--max-output-mib")
+            max_output = mebibytes(value());
+        else if (!positional && a == "--lang")
+            (void)value();
+        else if (!positional && a == "--json")
+            continue;
+        else if ((!positional && !a.empty() && a[0] == '-') || !input.empty())
+            throw Error("argument", a);
+        else
+            input = fs::u8path(a);
+    }
+    if (input.empty())
+        throw Error("input_required");
+    if (!test && output.empty()) {
+        auto ext = input.extension().u8string();
+        if (ext != ".br" && ext != ".BR" && ext != ".Br" && ext != ".bR")
+            throw Error("output_required");
+        output = input;
+        output.replace_extension();
+    }
+    const auto result = decode_bloatli(input, output, {&cancelled, {}}, max_input, max_output);
+    if (json)
+        std::cout << "{\"ok\":true,\"codec\":\"bloatli\",\"input_bytes\":" << result.input_bytes
+                  << ",\"decoded_bytes\":" << result.output_bytes
+                  << ",\"written\":" << (test ? "false" : "true") << "}\n";
+    else
+        std::cout << text(test ? "bloatli_valid" : "bloatli_decoded", lang) << " "
+                  << result.output_bytes << " B\n";
+    return 0;
+}
 int run(const std::vector<std::string> &args) {
     std::string lang = "zh";
     bool json = false;
@@ -145,16 +198,22 @@ int run(const std::vector<std::string> &args) {
         }
         if (args[1] == "formats") {
             std::cout << "{\"create\":[\"zip\",\"7z\",\"gzip\",\"zlib\",\"xz\",\"tar.gz\",\"tar."
-                          "xz\",\"tar.zlib\"],\"repack\":[\"docx\",\"xlsx\",\"pptx\"],\"encryption\":{\"zip\":[\"aes256\",\"zipcrypto\"],"
-                         "\"7z\":[\"aes256\"]},\"zip64\":true,\"research\":[\"rar\"]}\n";
+                         "xz\",\"tar.zlib\",\"br\",\"tar.br\"],\"repack\":[\"docx\",\"xlsx\","
+                         "\"pptx\"],\"encryption\":{\"zip\":[\"aes256\",\"zipcrypto\"],"
+                         "\"7z\":[\"aes256\"]},\"zip64\":true,\"bloatli\":{\"quality_min\":0,"
+                         "\"quality_max\":11,\"quality_default\":11,\"decode\":[\"br\",\"tar.br\"]}"
+                         ",\"research\":[\"rar\"]}\n";
             return 0;
         }
         auto command = args[1];
+        if (command == "decompress" || command == "test")
+            return decode_command(args, lang, json);
         if (command != "create" && command != "plan")
             throw Error("argument", command);
         Options o;
         bool specified = false, ask = false, piped = false, explicit_target = false,
-             positional = false;
+             positional = false, explicit_codec = false, explicit_quality = false;
+        bool dictionary = false, full_trees = false;
         for (std::size_t i = 2; i < args.size(); ++i) {
             auto a = args[i];
             auto val = [&]() {
@@ -171,9 +230,35 @@ int run(const std::vector<std::string> &args) {
             else if (a == "--format") {
                 o.format = val();
                 specified = true;
-            } else if (a == "--codec")
+            } else if (a == "--quality" || a == "-q" || a == "--level" ||
+                       a.rfind("--quality=", 0) == 0 || a.rfind("--level=", 0) == 0 ||
+                       (a.size() == 2 && a[0] == '-' && a[1] >= '0' && a[1] <= '9') || a == "-Z" ||
+                       a == "--best") {
+                if (explicit_quality)
+                    throw Error("argument", a);
+                explicit_quality = true;
+                std::string level;
+                if (a == "-Z" || a == "--best")
+                    level = "11";
+                else if (a.find('=') != std::string::npos)
+                    level = a.substr(a.find('=') + 1);
+                else if (a.size() == 2 && a[1] != 'q')
+                    level = a.substr(1);
+                else
+                    level = val();
+                if (level.empty() || level.size() > 2 ||
+                    level.find_first_not_of("0123456789") != std::string::npos ||
+                    unsigned_number(level) > 11)
+                    throw Error("bloatli_level_invalid");
+                o.bloatli_quality = static_cast<int>(unsigned_number(level));
+            } else if (a == "--brotli-dictionary")
+                dictionary = true;
+            else if (a == "--brotli-full-trees")
+                full_trees = true;
+            else if (a == "--codec") {
                 o.codec = val();
-            else if (a == "--target") {
+                explicit_codec = true;
+            } else if (a == "--target") {
                 o.target = number(val());
                 explicit_target = true;
             } else if (a == "--tolerance")
@@ -207,6 +292,25 @@ int run(const std::vector<std::string> &args) {
             throw Error("argument");
         if (!specified && !o.output.empty())
             o.format = infer(o.output);
+        if (o.format == "br" || o.format == "tar.br") {
+            if (explicit_codec && o.codec != "bloatli" && o.codec != "brotli")
+                throw Error("codec");
+            o.codec = "bloatli";
+            if (dictionary || full_trees) {
+                if (explicit_quality)
+                    throw Error("argument");
+                o.bloatli_quality = dictionary && full_trees ? 11 : full_trees ? 10 : 9;
+            }
+            if (o.pure) {
+                if ((explicit_quality && o.bloatli_quality != 0) || full_trees || dictionary)
+                    throw Error("argument");
+                o.bloatli_quality = 0;
+            } else if (!explicit_target) {
+                o.maximize = true;
+            }
+        } else if (explicit_quality || dictionary || full_trees) {
+            throw Error("bloatli_level_invalid");
+        }
         if (ask || piped)
             o.password = read_password(ask, lang);
         Control ctl{&cancelled, {}};

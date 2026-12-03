@@ -37,6 +37,15 @@ class CoreInteropTest {
                     assertArrayEquals(original, restored)
                 }
             }
+            val byteValues = File(root, "alphabet.bin").apply { writeBytes(ByteArray(256) { it.toByte() }) }
+            for ((level, size) in listOf(8 to 160545L, 9 to 191556L, 10 to 245729L, 11 to 246004L)) {
+                val output = File(root, "level-$level.br")
+                val info = JSONObject(Native.execute(arrayOf(byteValues.path), output.path,
+                    "br", "bloatli", "none", "", 300.0, true, true, "en", level))
+                assertTrue(info.toString(), info.getBoolean("ok"))
+                assertEquals(size, output.length())
+                assertEquals(level, info.getJSONArray("streams").getJSONObject(0).getInt("quality"))
+            }
             for (lang in listOf("zh", "en", "ja", "ko", "fr", "ru", "ar", "tr")) {
                 assertNotEquals("settings", Native.text("settings", lang))
                 assertTrue(Native.text("help", lang).contains("--target"))

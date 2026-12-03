@@ -1,0 +1,21 @@
+name: Bloatli round trip
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  round-trip:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux interoperability tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y brotli qt6-base-dev
+      - name: Configure
+        run: cmake -S . -B build/bloatli -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/bloatli --config Release --parallel 3
+      - name: Run core and Bloatli tests
+        run: ctest --test-dir build/bloatli -C Release --output-on-failure

@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <iterator>
 // Run the actual AppKit delegate and controls on the main thread. The production
 // entry point is renamed only in this test translation unit.
 #define main evihcra_application_entry
@@ -115,6 +117,29 @@ int main(int argc, char **argv) {
             require(evihcra::fs::exists(root / "plain.zip") &&
                         [status.stringValue isEqualToString:@"Created"], "Native create succeeds");
             require(field<NSButton *>(app, @"_reveal").enabled, "Finder reveal is enabled after create");
+
+            NSPopUpButton *level = field<NSPopUpButton *>(app, @"_level");
+            auto previousMaximum = maximize.state;
+            [format selectItemAtIndex:[format.menu indexOfItemWithRepresentedObject:@"br"]];
+            [app optionsChanged:format];
+            require(level.enabled && level.indexOfSelectedItem == 11 &&
+                        maximize.state == NSControlStateValueOn, "Bloatli presets default to 11");
+            [level selectItemAtIndex:3];
+            [app optionsChanged:level];
+            name.stringValue = @"native-level-3";
+            [app start:create];
+            waitFor([&] { return progress.hidden; });
+            auto bloatli = root / "native-level-3.br";
+            auto restored = root / "restored.bin";
+            require(evihcra::decode_bloatli(bloatli, restored).output_bytes == evihcra::fs::file_size(source),
+                    "AppKit Bloatli output decodes");
+            std::ifstream left(source, std::ios::binary), right(restored, std::ios::binary);
+            require(std::equal(std::istreambuf_iterator<char>(left), std::istreambuf_iterator<char>(),
+                               std::istreambuf_iterator<char>(right), std::istreambuf_iterator<char>()),
+                    "AppKit Bloatli restores the original bytes");
+            [format selectItemAtIndex:0];
+            [app optionsChanged:format];
+            require(!level.enabled && maximize.state == previousMaximum, "Return to the previous ZIP mode");
 
             name.stringValue = @"encrypted";
             [encryption selectItemAtIndex:1];

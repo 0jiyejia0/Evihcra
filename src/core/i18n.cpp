@@ -28,9 +28,9 @@ std::string text(const std::string &key, const std::string &language) {
     if (key == "help" || key == "ui_help") {
         std::string intro = text("help_intro", language);
         return intro + "\n\nEvihcra <create|plan> INPUT... -o OUTPUT\n"
-               "  --format zip|7z|gzip|zlib|xz|tar.gz|tar.xz|tar.zlib|docx|xlsx|pptx\n"
+               "  --format zip|7z|gzip|zlib|xz|br|tar.gz|tar.xz|tar.zlib|tar.br|docx|xlsx|pptx\n"
                "  --target 300 --tolerance 0.1 | --maximize | --pure\n"
-               "  --codec deflate|lzma2\n"
+               "  --codec deflate|lzma2|bloatli\n  Bloatli (.br / .tar.br): -q, --quality 0..11 (default 11)\n  decompress FILE.br [-o FILE] | test FILE.br\n"
                "  --encryption none|aes256|zipcrypto\n"
                "  --ask-password | --password-stdin\n"
                "  --max-blocks N --max-input-mib N --max-output-mib N (0 = ∞)\n"
@@ -51,6 +51,14 @@ std::string text(const std::string &key, const std::string &language) {
     }
     using Pair = std::pair<const char *, const char *>;
     static const std::map<std::string, Pair> strings = {
+        {"bloatli_decoded", {"已解压", "Decompressed"}},
+        {"bloatli_valid", {"数据流完整", "Stream verified"}},
+        {"bloatli_save_as", {"解压到", "Save decoded file as"}},
+        {"bloatli_decode", {"解压", "Decompress"}},
+        {"bloatli_open_tar", {"在归档管理器中打开", "Open in archive manager"}},
+        {"bloatli_level", {"Bloatli 等级", "Bloatli level"}},
+        {"bloatli_level_invalid", {"Bloatli 等级须为 0 至 11，适用于 .br 或 .tar.br。", "Choose a Bloatli level from 0 to 11 for .br or .tar.br."}},
+        {"bloatli_invalid", {"Brotli 数据流损坏、被截断或含多余数据。", "Invalid, truncated, or trailing Brotli data."}},
         {"app", {"不压缩包 Evihcra", "Evihcra"}},
         {"settings", {"设置", "Settings"}},
         {"quit", {"退出", "Quit"}},
@@ -217,8 +225,8 @@ std::string text(const std::string &key, const std::string &language) {
           "A source file changed while being read; task stopped."}},
         {"read", {"无法读取源文件。", "Cannot read a source file."}},
         {"single_file",
-         {"该格式仅接受单文件；目录或多文件请选择 tar.gz / tar.xz / tar.zlib。",
-          "This format accepts one file; use tar.gz / tar.xz / tar.zlib for folders or multiple "
+         {"该格式仅接受单文件；目录或多文件请选择 tar.gz / tar.xz / tar.zlib / tar.br。",
+          "This format accepts one file; use tar.gz / tar.xz / tar.zlib / tar.br for folders or multiple "
           "files."}},
         {"empty_encryption",
          {"当前 7z 加密不能保护只有空文件和目录的归档。",
@@ -243,10 +251,10 @@ std::string text(const std::string &key, const std::string &language) {
         {"document_method", {"不支持该文档 ZIP 的加密或压缩方式。", "Unsupported document ZIP encryption or compression method."}},
         {"document_signed", {"暂不重写带数字签名的 OPC 文档。", "Rewriting digitally signed OPC documents is not supported."}},
         {"document_encryption", {"ZIP 加密会使 Office 文档无法直接打开。", "ZIP encryption prevents direct opening in Office."}},
-        {"help_intro", {"添加文件，选择输出格式和比例，再预估或生成。\n比例 = 产物字节 / 原始字节 × 100。每个块都承载真实数据。\nOffice 格式重编码一个现有文档的内部 ZIP。\n33100% 是理论粗上界，不是当前模板的可达值。", "Add files, select an output format and ratio, then preview or create.\nRatio = output bytes / original bytes × 100. Every block carries real data.\nOffice formats reencode the internal ZIP of one existing document.\n33100% is a coarse theoretical bound, not a value attained by this template."}},
+        {"help_intro", {"添加文件，选择输出格式和比例，再预估或生成。\n比例 = 产物字节 / 原始字节 × 100。每个块都承载真实数据。\nOffice 格式重编码一个现有文档的内部 ZIP。\n33100% 是单层原始 DEFLATE 流的旧粗估。", "Add files, select an output format and ratio, then preview or create.\nRatio = output bytes / original bytes × 100. Every block carries real data.\nOffice formats reencode the internal ZIP of one existing document.\n33100% is an older coarse estimate for a single raw DEFLATE stream."}},
         {"help",
          {"用法：evihcra-cli <create|plan> 输入… -o 输出 [选项]\n  --format "
-          "zip|7z|gzip|zlib|xz|tar.gz|tar.xz|tar.zlib\n  --target 300       产物/原始字节 × 100\n  "
+          "zip|7z|gzip|zlib|xz|br|tar.gz|tar.xz|tar.zlib|tar.br\n  --target 300       产物/原始字节 × 100\n  "
           "--tolerance 0.1    允许误差（百分点）；超出则拒绝\n  --maximize        "
           "当前编码模板内最大化\n  --pure            最少非空块\n  --codec deflate|lzma2  "
           "（7z 可选）\n  --encryption none|aes256|zipcrypto\n  --ask-password 或 "
@@ -255,7 +263,7 @@ std::string text(const std::string &key, const std::string &language) {
           "--json --lang zh|en\n  formats / --version / "
           "--help\n目标文件必须尚不存在。默认尽量接近目标；严格要求请指定容差。\n",
           "Usage: evihcra-cli <create|plan> INPUT… -o OUTPUT [options]\n  --format "
-          "zip|7z|gzip|zlib|xz|tar.gz|tar.xz|tar.zlib\n  --target 300       archive/source bytes × "
+          "zip|7z|gzip|zlib|xz|br|tar.gz|tar.xz|tar.zlib|tar.br\n  --target 300       archive/source bytes × "
           "100\n  --tolerance 0.1    maximum error in percentage points\n  --maximize        "
           "maximize within this encoder template\n  --pure            minimum number of "
           "nonempty blocks\n  --codec deflate|lzma2  (7z only)\n  --encryption "

@@ -62,6 +62,7 @@
 | 7z | 여러 파일, 폴더, 빈 파일과 빈 폴더 | DEFLATE / LZMA2 | 7z AES-256 |
 | gzip / zlib | 단일 파일 | DEFLATE | 없음 |
 | XZ | 단일 파일 | LZMA2 | 없음 |
+| br / tar.br | 단일 파일 / 여러 파일과 폴더 | Bloatli (표준 Brotli, 레벨 0–11) | 없음 |
 | tar.gz / tar.zlib / tar.xz | 여러 파일과 폴더 | TAR + 해당 코덱 | 없음 |
 | docx / xlsx / pptx | 해당 형식의 기존 Office 문서 1개 | 내부 ZIP 구성 요소 재인코딩, 외부 ZIP 추가 없음 | 없음 |
 

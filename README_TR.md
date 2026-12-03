@@ -62,6 +62,7 @@ Kod uzunlukları ve dolu veri bloğu sayıları ayrık olduğundan her yüzdeye 
 | 7z | Birden çok dosya, klasör ve boş girdi | DEFLATE / LZMA2 | 7z AES-256 |
 | gzip / zlib | Tek dosya | DEFLATE | Yok |
 | XZ | Tek dosya | LZMA2 | Yok |
+| br / tar.br | Tek dosya / birden çok dosya ve klasör | Bloatli (standart Brotli akışı, 0–11 düzeyleri) | Yok |
 | tar.gz / tar.zlib / tar.xz | Birden çok dosya ve klasör | TAR + ilgili kodlama | Yok |
 | docx / xlsx / pptx | İlgili türde mevcut bir Office belgesi | Dış ZIP eklemeden iç ZIP parçalarını yeniden kodlama | Yok |
 

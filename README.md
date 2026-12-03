@@ -66,6 +66,7 @@
 | 7z | 多文件、目录、空文件与空目录 | DEFLATE / LZMA2 | 7z AES-256 |
 | gzip / zlib | 单文件 | DEFLATE | 无 |
 | XZ | 单文件 | LZMA2 | 无 |
+| br / tar.br | 单文件 / 多文件与目录 | Bloatli（标准 Brotli 流） | 无 |
 | tar.gz / tar.zlib / tar.xz | 多文件、目录 | TAR + 对应编码 | 无 |
 | docx / xlsx / pptx | 一个已有的对应 Office 文档 | 内部 ZIP 成员重编码，不再套一层 ZIP | 无 |
 
@@ -74,6 +75,32 @@
 - ZipCrypto 是弱旧式兼容保护；7z 当前加密文件数据，文件名仍可见。只有空条目的 7z 不能开启数据加密。
 - RAR 仍在独立开源研究中，当前没有 RAR 创建能力，也不调用外部 WinRAR。
 - Office 模式保留 XML、媒体、关系等所有部件的原始字节，比例分母是输入文档文件大小。本机 Word / Excel / PowerPoint 16.0 实际打开通过；WPS 待实机验收。带数字签名或 ZIP 加密的文档不在当前重编码范围。
+
+### Bloatli 等级
+
+Bloatli 是项目的 C++ 膨胀编码器，输出单个 RFC 7932 Brotli 流。等级沿用 Google Brotli 的 0–11 范围和默认值 11。数值越高，编码器允许的膨胀越大。Google Brotli、Evihcra 自带的解码器均可解压。[Brotli 格式规范](https://www.rfc-editor.org/rfc/rfc7932.html)
+
+| 等级 | 编码行为 |
+|---|---|
+| 0 | 将字面量集中写入紧凑元块，适合最小膨胀。 |
+| 1–7 | 依次以输入流的 2、4、8、16、32、64、128 倍为目标，取模板可表示的近似值。 |
+| 8 | 每字节一个元块，完整描述实际查询的字面量表和命令表，渐近 627.125 倍。 |
+| 9 | 在 8 级基础上使用内置词典；可引用的 186 种字节按内容提高倍率，最高渐近 794.125 倍。 |
+| 10 | 完整描述三张必需表，任意内容渐近 959.875 倍。 |
+| 11 | 完整写表并使用词典，任意内容保底同 10 级，适合的输入渐近可达 961.625 倍。 |
+
+10–11 级允许完整描述当前元块只解析而不查询的必需表。小文件、空文件、无法通过词典表示的字节或块数限制可能使相邻等级产生相同大小。目录的编码倍率按 TAR 流计，CLI 的 `ratio_percent` 始终按原始文件总大小计。
+
+```sh
+evihcra-cli create data.bin -o data.bin.br -q 8
+evihcra-cli test data.bin.br
+evihcra-cli decompress data.bin.br -o restored.bin
+evihcra-cli create folder -o folder.tar.br --quality=11
+evihcra-cli decompress folder.tar.br
+tar -xf folder.tar
+```
+
+CLI 在没有显式目标时按所选等级生成。可同时给出 `--target` 和 `--tolerance`，目标仍是百分比。裸 `.br` 只保存内容，恢复文件名来自去掉 `.br` 的输入名或 `-o`。解码器会检查完整流和结束位置；Brotli 格式本身没有内容校验和。Linux 桌面打开器支持在文件管理器中双击、选择恢复位置，并将保存好的 TAR 交给系统归档管理器。[构建与桌面安装](CONTRIBUTING.md#bloatli-linux)
 
 ## 🖼️ 界面预览
 
@@ -153,7 +180,7 @@ macOS 使用 AppKit 原生 `.app`，Intel / Apple Silicon 共用 Universal 包�
 - “最大化”只针对当前编码模板；若主动设置了任务限制则同时服从该限制，未宣称数学全局最优。多文件比例规划也不保证全局最近解。
 - **33100% 是旧数学说明对原始 DEFLATE 流的粗上界，不是普遍可达的“最大化”档位。** “最大化”的每个 DEFLATE 块只装 1 字节：286 个字面量/长度码长和 30 个距离码长都用 7 位码长码写出，块结束符和字面量各 15 位，每字节 2316 位，原始流渐近 28950%。在“每块至少承载 1 字节”的约束下，这已是 RFC 1951 动态块的上限；容器开销另计，小文件的完整包比例可以更高。实测 1 字节、文件名 `one.bin` 的输入生成 402 字节 ZIP（40200%），Python、Info-ZIP、7-Zip 均可解压。目标比例在旧模板可达范围内时，产物与 0.1.1 逐字节相同；超出时才启用最宽表头、LZMA 编码块和多 Block XZ。多 Block XZ 使用 SHA-256 校验，只支持 CRC 校验的解码库（如 Rust 的 lzma-rs 0.3）无法读取；XZ Index 不能超过 16 GiB，所以 Block 数在约 86 亿个之后不再增加。0.1.1 极限流已通过 1 / 7 / 97 / 65536 字节分段独立解码；实际删去尾部字节时均识别为未完成。中间件仍须循环处理未消费的输入，并检查流结束、校验和、实际文件长度。反馈原包和中间件信息尚未取得，故障根因未确认。
 - 文件字节、路径和空目录是保真目标；当前不完整保留原时间戳、ACL 等文件系统元数据。
-- Windows x64 / x86 已做运行验证；Windows GUI 主要在 x64 验证。ARM64 已交叉构建，尚未做目标设备验收。Android x86_64 在 Android 13 模拟器通过 JNI 编码、独立解码和 Unicode 检查；ARM 架构未做真机验收。macOS 的远端构建、运行与打包结果见 Actions；Linux 原生 GUI 尚未实现。
+- Windows x64 / x86 已做运行验证；Windows GUI 主要在 x64 验证。ARM64 已交叉构建，尚未做目标设备验收。Android x86_64 在 Android 13 模拟器通过 JNI 编码、独立解码和 Unicode 检查；ARM 架构未做真机验收。macOS 的远端构建、运行与打包结果见 Actions；Linux 提供创建用 CLI 和可选的原生 Qt 6 Bloatli 打开器。
 
 ## 💖 隐私与投喂
 

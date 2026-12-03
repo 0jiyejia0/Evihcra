@@ -62,6 +62,7 @@ Les longueurs de codes et les nombres de blocs utiles sont discrets : chaque pou
 | 7z | Plusieurs fichiers, dossiers et entrées vides | DEFLATE / LZMA2 | 7z AES-256 |
 | gzip / zlib | Un fichier | DEFLATE | Aucune |
 | XZ | Un fichier | LZMA2 | Aucune |
+| br / tar.br | Un fichier / plusieurs fichiers et dossiers | Bloatli (flux Brotli standard, niveaux 0 à 11) | Aucune |
 | tar.gz / tar.zlib / tar.xz | Plusieurs fichiers et dossiers | TAR + encodage correspondant | Aucune |
 | docx / xlsx / pptx | Un document Office existant du type correspondant | Réencodage du ZIP interne, sans ZIP extérieur supplémentaire | Aucune |
 

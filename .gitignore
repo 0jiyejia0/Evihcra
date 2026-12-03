@@ -33,6 +33,8 @@
 !/platforms/android/app/src/**
 !/src/
 !/src/**
+!/third_party/brotli/
+!/third_party/brotli/**
 !/third_party/mbedtls/
 !/third_party/mbedtls/**
 !/.clang-format
@@ -58,6 +60,7 @@
 !/platforms/android/gradle.properties
 !/platforms/android/settings.gradle.kts
 !/tests/android_smoke.py
+!/tests/bloatli.py
 !/tests/core_tests.cpp
 !/tests/gui_languages.py
 !/tests/gui_smoke.py

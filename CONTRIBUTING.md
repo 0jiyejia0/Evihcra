@@ -27,7 +27,22 @@ ctest --test-dir build/native-release --output-on-failure
 ./build/native-release/evihcra-cli --help
 ```
 
-核心只依赖 C++17 标准库与内置加密源码；安全随机数由系统 API 提供。Linux 原生 GUI 未实现；HarmonyOS 延后。
+核心使用 C++17，随源码编译加密库和 Google Brotli 1.2.1 的解码部分。安全随机数由系统 API 提供。Bloatli 编码器位于 `src/core/bloatli.cpp`。
+
+<a id="bloatli-linux"></a>
+#### Linux 桌面打开器
+
+安装 Qt 6 Widgets、Concurrent 和 shared-mime-info 后可构建并注册文件管理器入口。以下示例使用本地用户前缀，需将 `~/.local/bin` 加入桌面会话的 PATH。安装仅声明支持两种 MIME 类型，默认处理程序由桌面选择。
+
+```sh
+cmake -S . -B build/desktop -DCMAKE_BUILD_TYPE=Release -DEVIHCRA_GUI=ON
+cmake --build build/desktop --parallel 4
+cmake --install build/desktop --prefix "$HOME/.local"
+update-mime-database "$HOME/.local/share/mime"
+update-desktop-database "$HOME/.local/share/applications"
+```
+
+用 `python3 tests/bloatli.py --exe build/desktop/evihcra-cli` 检查十二档的预测、编码、解码和 TAR 成员。安装 Google 的 `brotli` CLI 后还会交叉验证两个方向。
 
 macOS（需 macOS + Xcode Command Line Tools）：
 
