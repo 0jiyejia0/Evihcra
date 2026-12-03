@@ -34,6 +34,12 @@ android {
     sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/brand/res"))
     sourceSets.getByName("main").assets.srcDir(rootProject.file("../../实验文件"))
 }
+val brotliLicense by tasks.registering(Copy::class) {
+    from(rootProject.file("../../third_party/brotli/LICENSE")) { rename { "brotli-LICENSE.txt" } }
+    into(layout.buildDirectory.dir("generated/licenses/assets"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/licenses/assets"))
+tasks.named("preBuild").configure { dependsOn(brotliLicense) }
 val brandResources by tasks.registering(Copy::class) {
     from(rootProject.file("../../src/windows/assets/icon.png")) { rename { "app_icon.png" } }
     into(layout.buildDirectory.dir("generated/brand/res/drawable-nodpi"))

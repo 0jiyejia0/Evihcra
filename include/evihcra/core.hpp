@@ -31,6 +31,7 @@ struct Options {
     std::uint64_t max_blocks = 0;
     std::uint64_t max_input = 0;
     std::uint64_t max_output = 0;
+    int bloatli_quality = 11; // 0..11, applies to .br and .tar.br
 };
 struct Member {
     fs::path path;
@@ -50,13 +51,17 @@ struct EncodingPlan {
     std::uint64_t lower_blocks = 0; // leading blocks use width-1, still all nonempty
     // DEFLATE: trailing blocks carry the widest dynamic header (width 15 only).
     // LZMA2: leading one-byte chunks are LZMA-coded instead of stored.
-    // BZip2: trailing one-byte blocks use the optimal domino-chain tables.
+    // DEFLATE/BZip2: trailing one-byte blocks carry the widest header/tables.
+    // Brotli: trailing one-byte meta-blocks carry the wide, active trees.
     std::uint64_t fat_blocks = 0;
     std::uint64_t xz_blocks = 1; // xz only; more than one switches the check to SHA-256
     // xz only; leading standalone 1-byte 4-filter (3x BCJ + LZMA2) SHA-256 Streams (112 B each).
     std::uint64_t xz_streams = 0;
     // gzip only; leading standalone 1-byte FHCRC + fat DEFLATE members (310 B each).
     std::uint64_t gzip_members = 0;
+    // Brotli only: qualifying wide blocks, in source order.
+    std::uint64_t bloatli_dictionary_blocks = 0;
+    bool bloatli_full_trees = false;
 };
 struct Plan {
     std::vector<Member> members;
@@ -75,6 +80,13 @@ struct Control {
     std::function<void(std::uint64_t, std::uint64_t)> progress;
     void check() const;
 };
+struct DecodeResult {
+    std::uint64_t input_bytes = 0, output_bytes = 0;
+};
+// Empty output validates and counts one complete RFC 7932 stream without writing.
+DecodeResult decode_bloatli(const fs::path &input, const fs::path &output = {},
+                            const Control &control = {}, std::uint64_t max_input = 0,
+                            std::uint64_t max_output = 0);
 Plan plan_archive(const Options &, const Control & = {});
 Plan create_archive(const Options &, const Control & = {});
 std::uint32_t crc32(const Bytes &);

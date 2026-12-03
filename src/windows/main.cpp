@@ -57,6 +57,7 @@ enum Id {
     Progress,
     Settings,
     Count,
+    Level,
     Side = 150,
     Group,
     ResultGroup,
@@ -73,6 +74,7 @@ enum Id {
     LOriginal,
     LPacked,
     LActual,
+    LLevel,
     ThemeSystem = 310,
     ThemeLight,
     ThemeDark,
@@ -101,6 +103,7 @@ struct App {
     HBRUSH background = nullptr, field = nullptr;
     int dpi = 96, theme = 0, sideScroll = 0, sideContent = 0;
     bool busy = false, closing = false, sizing = false, translating = false;
+    bool showingBloatli = false, inactiveMaximum = true;
     std::string lang = "zh";
     std::thread worker;
     std::atomic_bool cancelled{false};
@@ -111,8 +114,8 @@ struct App {
     std::wstring status;
     RECT optionBounds{}, resultBounds{};
 } app;
-const std::vector<std::string> formats{"zip", "7z",     "gzip",   "zlib",
-                                       "xz",  "tar.gz", "tar.xz", "tar.zlib", "docx", "xlsx", "pptx"};
+const std::vector<std::string> formats{"zip",      "7z",   "gzip", "zlib", "xz", "tar.gz", "tar.xz",
+                                       "tar.zlib", "docx", "xlsx", "pptx", "br", "tar.br"};
 std::wstring wide(const std::string &s) {
     return fs::u8path(s).wstring();
 }
@@ -137,6 +140,17 @@ int selection(int id) {
 }
 std::string selected_format() {
     return formats.at(static_cast<std::size_t>(std::max(0, selection(Format))));
+}
+// Bloatli is the project's Brotli codec; only .br and .tar.br carry a level.
+bool selected_bloatli() {
+    auto f = selected_format();
+    return f == "br" || f == "tar.br";
+}
+int selected_level() {
+    return std::clamp(selection(Level), 0, 11);
+}
+std::wstring format_extension(const std::string &f) {
+    return wide(f == "gzip" ? "gz" : f);
 }
 std::wstring readable_size(std::uint64_t n) {
     if (n < 1024)
@@ -301,7 +315,8 @@ void translate() {
             continue;
         auto style = GetWindowLongPtrW(h, GWL_EXSTYLE);
         bool literal = id == Output || id == Password || id == Target || id == Files ||
-                       id == Format || id == Codec || id == OriginalValue || id == PackedValue;
+                       id == Format || id == Codec || id == Level || id == OriginalValue ||
+                       id == PackedValue;
         style &= ~(WS_EX_RTLREADING | WS_EX_LAYOUTRTL);
         if (app.appearance.rtl && !literal)
             style |= WS_EX_RTLREADING;
@@ -326,6 +341,7 @@ void translate() {
                                                    {LOutput, "destination"},
                                                    {LFormat, "format_short"},
                                                    {LCodec, "codec_short"},
+                                                   {LLevel, "bloatli_level"},
                                                    {LTarget, "target_short"},
                                                    {LRatio, "ratio_brief"},
                                                    {LEncryption, "encryption_label"},
@@ -447,9 +463,9 @@ void place_all(const std::vector<Placement> &places) {
                          SWP_NOZORDER | SWP_NOACTIVATE);
 }
 int side_height() {
-    bool codec = selected_format() == "7z",
+    bool codec = selected_format() == "7z", level = selected_bloatli(),
          password = (selected_format() == "zip" || codec) && selection(Encryption) > 0;
-    return 304 + (codec ? 30 : 0) + (password ? 30 : 0);
+    return 304 + (codec ? 30 : 0) + (level ? 30 : 0) + (password ? 30 : 0);
 }
 void layout_side() {
     if (!app.side || !app.c.count(Create))
@@ -477,10 +493,12 @@ void layout_side() {
         availableWidth -= GetSystemMetricsForDpi(SM_CXVSCROLL, app.dpi);
     int width = MulDiv(std::min<LONG>(client.right, availableWidth), 96, app.dpi);
     int shift = app.sideScroll;
-    bool codec = selected_format() == "7z",
+    bool codec = selected_format() == "7z", level = selected_bloatli(),
          password = (selected_format() == "zip" || codec) && selection(Encryption) > 0;
     ShowWindow(app.c.at(Codec), codec ? SW_SHOW : SW_HIDE);
     ShowWindow(app.c.at(LCodec), codec ? SW_SHOW : SW_HIDE);
+    ShowWindow(app.c.at(Level), level ? SW_SHOW : SW_HIDE);
+    ShowWindow(app.c.at(LLevel), level ? SW_SHOW : SW_HIDE);
     ShowWindow(app.c.at(Password), password ? SW_SHOW : SW_HIDE);
     ShowWindow(app.c.at(LPassword), password ? SW_SHOW : SW_HIDE);
     std::vector<Placement> positions;
@@ -497,6 +515,8 @@ void layout_side() {
     row(LFormat, Format);
     if (codec)
         row(LCodec, Codec);
+    if (level)
+        row(LLevel, Level);
     put(LTarget, 12, y + 2, labelWidth - 4, 21);
     put(Target, fieldX, y, 66, 24);
     put(Maximum, fieldX + 72, y, fieldWidth - 72, 24);
@@ -769,12 +789,12 @@ void controls() {
         add(id, L"STATIC", SS_OWNERDRAW, true);
         ShowWindow(app.c.at(id), SW_HIDE);
     }
-    for (int id :
-         {LFormat, LCodec, LTarget, LRatio, LEncryption, LPassword, LOriginal, LPacked, LActual})
+    for (int id : {LFormat, LCodec, LLevel, LTarget, LRatio, LEncryption, LPassword, LOriginal,
+                   LPacked, LActual})
         add(id, L"STATIC", SS_LEFTNOWORDWRAP | SS_CENTERIMAGE, true);
     for (int id : {OriginalValue, PackedValue, RatioValue})
         add(id, L"STATIC", SS_RIGHT | SS_CENTERIMAGE, true);
-    for (int id : {Format, Codec, Encryption})
+    for (int id : {Format, Codec, Level, Encryption})
         ui::bind_combo(
             add(id, L"COMBOBOX",
                 WS_TABSTOP | CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED | WS_VSCROLL,
@@ -790,8 +810,13 @@ void controls() {
                         id == Create);
     combo(Format,
           {L"ZIP", L"7z", L"GZIP", L"zlib", L"XZ", L"TAR + GZIP", L"TAR + XZ", L"TAR + zlib",
-           L"DOCX", L"XLSX", L"PPTX"}, 0);
+           L"DOCX", L"XLSX", L"PPTX", L"Bloatli (.br)", L"TAR + Bloatli (.tar.br)"},
+          0);
     combo(Codec, {L"DEFLATE", L"LZMA2"}, 0);
+    std::vector<std::wstring> levels;
+    for (int i = 0; i <= 11; ++i)
+        levels.push_back(std::to_wstring(i));
+    combo(Level, levels, 11);
     font();
     update_theme();
     translate();
@@ -802,8 +827,8 @@ void controls() {
         previous = app.c.at(id);
     }
     previous = HWND_TOP;
-    for (int id : {Format, Codec, Target, Maximum, Encryption, Password, Preview, Create, Cancel,
-                   OpenFolder}) {
+    for (int id : {Format, Codec, Level, Target, Maximum, Encryption, Password, Preview, Create,
+                   Cancel, OpenFolder}) {
         SetWindowPos(app.c.at(id), previous, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         previous = app.c.at(id);
     }
@@ -858,8 +883,7 @@ void add_input(const fs::path &original) {
     app.inputs.push_back({p, directory, size});
     if (value(Output).empty()) {
         auto f = selected_format();
-        auto output =
-            p.parent_path() / (p.filename().wstring() + L"." + wide(f == "gzip" ? "gz" : f));
+        auto output = p.parent_path() / (p.filename().wstring() + L"." + format_extension(f));
         set(Output, output.wstring());
     }
     refresh_files();
@@ -909,7 +933,7 @@ void browse_output() {
     filter += L'\0';
     filter += L'\0';
     ofn.lpstrFilter = filter.c_str();
-    auto ext = wide(selected_format() == "gzip" ? "gz" : selected_format());
+    auto ext = format_extension(selected_format());
     ofn.lpstrDefExt = ext.c_str();
     ofn.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (GetSaveFileNameW(&ofn))
@@ -921,7 +945,11 @@ Options options() {
         o.inputs.push_back(r.path);
     o.output = value(Output);
     o.format = selected_format();
-    o.codec = o.format == "7z" && selection(Codec) == 1 ? "lzma2" : "deflate";
+    bool bloatli = selected_bloatli();
+    o.codec =
+        bloatli ? "bloatli" : (o.format == "7z" && selection(Codec) == 1 ? "lzma2" : "deflate");
+    if (bloatli)
+        o.bloatli_quality = selected_level();
     int encryption = (o.format == "zip" || o.format == "7z") ? selection(Encryption) : 0;
     o.encryption = encryption == 1 ? "aes256" : encryption == 2 ? "zipcrypto" : "none";
     if (encryption)
@@ -1283,8 +1311,9 @@ LRESULT CALLBACK window_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                 if (!current.empty()) {
                     fs::path p(current);
                     auto name = p.filename().wstring();
-                    for (const wchar_t *suffix : {L".tar.zlib", L".tar.gz", L".tar.xz", L".zip",
-                                                  L".7z", L".gzip", L".zlib", L".xz", L".gz"}) {
+                    for (const wchar_t *suffix :
+                         {L".tar.zlib", L".tar.gz", L".tar.xz", L".tar.br", L".zip", L".7z",
+                          L".gzip", L".zlib", L".xz", L".gz", L".br"}) {
                         auto n = wcslen(suffix);
                         if (name.size() >= n &&
                             _wcsicmp(name.c_str() + name.size() - n, suffix) == 0) {
@@ -1293,11 +1322,20 @@ LRESULT CALLBACK window_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                         }
                     }
                     auto f = selected_format();
-                    name += L"." + wide(f == "gzip" ? "gz" : f);
+                    name += L"." + format_extension(f);
                     set(Output, (p.parent_path() / name).wstring());
                 }
                 if (selected_format() != "zip" && selected_format() != "7z")
                     SendMessageW(app.c.at(Encryption), CB_SETCURSEL, 0, 0);
+                bool bloatli = selected_bloatli();
+                if (bloatli != app.showingBloatli) {
+                    bool previous =
+                        SendMessageW(app.c.at(Maximum), BM_GETCHECK, 0, 0) == BST_CHECKED;
+                    SendMessageW(app.c.at(Maximum), BM_SETCHECK,
+                                 app.inactiveMaximum ? BST_CHECKED : BST_UNCHECKED, 0);
+                    app.inactiveMaximum = previous;
+                    app.showingBloatli = bloatli;
+                }
                 translate();
             }
             invalidate_result();
@@ -1361,9 +1399,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     }
     // Existing paths retain Explorer drag/drop startup. Commands and flags use
     // the CLI in this same process, including redirected streams and exit codes.
-    bool cli = args.size() > 1 &&
-               (args[1] == "create" || args[1] == "plan" || args[1] == "formats" ||
-                args[1] == "help" || (!args[1].empty() && args[1][0] == '-'));
+    bool cli =
+        args.size() > 1 && (args[1] == "create" || args[1] == "plan" || args[1] == "formats" ||
+                            args[1] == "decompress" || args[1] == "test" || args[1] == "help" ||
+                            (!args[1].empty() && args[1][0] == '-'));
     if (cli) {
         HANDLE in = GetStdHandle(STD_INPUT_HANDLE), out = GetStdHandle(STD_OUTPUT_HANDLE),
                err = GetStdHandle(STD_ERROR_HANDLE);
@@ -1454,7 +1493,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             }
             if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
                 GetFocus() != app.c.at(Format) && GetFocus() != app.c.at(Codec) &&
-                GetFocus() != app.c.at(Encryption)) {
+                GetFocus() != app.c.at(Level) && GetFocus() != app.c.at(Encryption)) {
                 HWND focused = GetFocus();
                 wchar_t cls[32]{};
                 GetClassNameW(focused, cls, 32);

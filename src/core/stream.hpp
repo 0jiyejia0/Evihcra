@@ -78,6 +78,12 @@ class BufferedSink final : public Sink {
     std::size_t used_ = 0;
 };
 Checksums stream_copy(Source &, std::uint64_t size, Sink &, const Control &);
+EncodingPlan plan_bloatli(std::uint64_t size, double desired, std::uint64_t max_blocks,
+                          bool maximize, bool pure, bool full_trees);
+EncodingPlan plan_bloatli_dictionary(Source &, std::uint64_t, EncodingPlan base, double desired,
+                                     bool maximize, const Control &);
+Checksums stream_bloatli(Source &, std::uint64_t size, const EncodingPlan &, Sink &,
+                         const Control &);
 Checksums stream_deflate(Source &, std::uint64_t size, const EncodingPlan &, Sink &,
                          const Control &);
 Checksums stream_lzma2(Source &, std::uint64_t size, const EncodingPlan &, Sink &, const Control &);

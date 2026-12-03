@@ -37,7 +37,7 @@ Java_com_henglie_evihcra_Native_cancel(JNIEnv *, jobject) {
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_henglie_evihcra_Native_execute(JNIEnv *env, jobject, jobjectArray paths, jstring output,
     jstring format, jstring codec, jstring encryption, jstring password, jdouble target,
-    jboolean maximum, jboolean write, jstring language) {
+    jboolean maximum, jboolean write, jstring language, jint level) {
     using namespace evihcra;
     std::lock_guard<std::mutex> lock(task_mutex);
     cancelled = false;
@@ -56,7 +56,10 @@ Java_com_henglie_evihcra_Native_execute(JNIEnv *env, jobject, jobjectArray paths
         }
         options.output = fs::u8path(utf8(env, output));
         options.format = utf8(env, format);
-        options.codec = utf8(env, codec);
+        bool bloatli = options.format == "br" || options.format == "tar.br";
+        options.codec = bloatli ? "bloatli" : utf8(env, codec);
+        if (bloatli)
+            options.bloatli_quality = static_cast<int>(level);
         options.encryption = utf8(env, encryption);
         options.password = utf8(env, password);
         options.target = target;

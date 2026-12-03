@@ -51,6 +51,11 @@ NSString *selection(NSPopUpButton *popup) {
     return popup.selectedItem.representedObject;
 }
 
+// Bloatli is the project's Brotli codec; only .br and .tar.br carry a level.
+BOOL is_bloatli(NSString *format) {
+    return [format isEqualToString:@"br"] || [format isEqualToString:@"tar.br"];
+}
+
 NSString *archiveSize(std::uint64_t count) {
     return [NSByteCountFormatter stringFromByteCount:static_cast<long long>(count)
                                          countStyle:NSByteCountFormatterCountStyleFile];
@@ -80,13 +85,14 @@ struct Job {
     NSPopUpButton *_settings;
     NSMapTable<NSControl *, NSString *> *_labels;
     std::string _language;
-    NSPopUpButton *_format, *_codec, *_encryption;
+    NSPopUpButton *_format, *_codec, *_level, *_encryption;
     NSTextField *_ratio, *_name, *_suffix, *_folder, *_fileCount, *_status, *_sizes;
     NSSecureTextField *_password;
     NSProgressIndicator *_progress;
     NSTimer *_timer;
     std::shared_ptr<Job> _job;
-    BOOL _closeAfterJob, _quitAfterJob;
+    BOOL _closeAfterJob, _quitAfterJob, _showingBloatli;
+    NSControlStateValue _inactiveMaximum;
 }
 
 - (NSString *)tr:(const char *)key {
@@ -207,6 +213,7 @@ struct Job {
         column.title = [self tr:column.identifier.UTF8String];
     [_format setAccessibilityLabel:[self tr:"format_label"]];
     [_codec setAccessibilityLabel:[self tr:"codec_short"]];
+    [_level setAccessibilityLabel:[self tr:"bloatli_level"]];
     [_encryption setAccessibilityLabel:[self tr:"encryption_label"]];
     [_ratio setAccessibilityLabel:[self tr:"target_short"]];
     [_password setAccessibilityLabel:[self tr:"password_short"]];
@@ -296,12 +303,19 @@ struct Job {
                                          @[@"XZ", @"xz"], @[@"tar.gz", @"tar.gz"],
                                          @[@"tar.xz", @"tar.xz"], @[@"tar.zlib", @"tar.zlib"],
                                          @[@"DOCX", @"docx"], @[@"XLSX", @"xlsx"],
-                                         @[@"PPTX", @"pptx"]])
+                                         @[@"PPTX", @"pptx"], @[@"Bloatli (.br)", @"br"],
+                                         @[@"TAR + Bloatli (.tar.br)", @"tar.br"]])
         addOption(_format, format[0], format[1]);
     [_format selectItemAtIndex:0];
     _codec = [self popup];
     addOption(_codec, @"DEFLATE", @"deflate");
     addOption(_codec, @"LZMA2", @"lzma2");
+    // Shared level chooser for .br and .tar.br; the selection survives format changes.
+    _inactiveMaximum = NSControlStateValueOn;
+    _level = [self popup];
+    for (NSInteger level = 0; level <= 11; ++level)
+        addOption(_level, [@(level) stringValue], [@(level) stringValue]);
+    [_level selectItemAtIndex:11];
     _encryption = [self popup];
 
     _ratio = [NSTextField textFieldWithString:@"300"];
@@ -314,6 +328,7 @@ struct Job {
     NSGridView *grid = [NSGridView gridViewWithViews:@[
         @[[self fieldLabel:"format_short" heading:NO], _format],
         @[[self fieldLabel:"codec_short" heading:NO], _codec],
+        @[[self fieldLabel:"bloatli_level" heading:NO], _level],
         @[[self fieldLabel:"target_short" heading:NO], _ratio],
         @[[NSTextField labelWithString:@""], _maximize],
         @[[self fieldLabel:"encryption_label" heading:NO], _encryption],
@@ -436,12 +451,14 @@ struct Job {
     NSString *format = selection(_format);
     BOOL zip = [format isEqualToString:@"zip"];
     BOOL seven = [format isEqualToString:@"7z"];
+    BOOL bloatli = is_bloatli(format);
     _addFiles.enabled = _addFolders.enabled = _browse.enabled = _format.enabled = !busy;
     _maximize.enabled = _name.enabled = _settings.enabled = !busy;
     _clear.enabled = !busy && _inputs.count;
     _ratio.enabled = !busy && _maximize.state == NSControlStateValueOff;
     _remove.enabled = !busy && _table.numberOfSelectedRows > 0;
     _codec.enabled = !busy && seven;
+    _level.enabled = !busy && bloatli;
     _encryption.enabled = !busy && (zip || seven);
     _password.enabled = _encryption.enabled && _encryption.indexOfSelectedItem > 0;
     _preview.enabled = _create.enabled = !busy && _inputs.count && _directory;
@@ -466,6 +483,13 @@ struct Job {
         NSInteger retained = previousEncryption
             ? [_encryption.menu indexOfItemWithRepresentedObject:previousEncryption] : 0;
         [_encryption selectItemAtIndex:retained < 0 ? 0 : retained];
+        BOOL bloatli = is_bloatli(format);
+        if (bloatli != _showingBloatli) {
+            NSControlStateValue previous = _maximize.state;
+            _maximize.state = _inactiveMaximum;
+            _inactiveMaximum = previous;
+            _showingBloatli = bloatli;
+        }
     }
     if (_encryption.indexOfSelectedItem == 0)
         _password.stringValue = @"";
@@ -603,8 +627,13 @@ struct Job {
 
     auto job = std::make_shared<Job>();
     auto &options = job->options;
-    options.format = selection(_format).UTF8String;
-    options.codec = selection(_codec).UTF8String;
+    NSString *format = selection(_format);
+    BOOL bloatli = is_bloatli(format);
+    options.format = format.UTF8String;
+    options.codec = bloatli ? "bloatli" : selection(_codec).UTF8String;
+    // Only Bloatli formats carry a level; other formats keep the default 11.
+    if (bloatli)
+        options.bloatli_quality = [selection(_level) intValue];
     options.encryption = selection(_encryption).UTF8String;
     options.maximize = _maximize.state == NSControlStateValueOn;
     if (!options.maximize) {
@@ -789,7 +818,8 @@ int main(int argc, char **argv) {
     if (argc > 1) {
         std::string command = argv[1];
         if (command == "create" || command == "plan" || command == "formats" ||
-            command == "help" || (!command.empty() && command.front() == '-'))
+            command == "decompress" || command == "test" || command == "help" ||
+            (!command.empty() && command.front() == '-'))
             return evihcra::run_cli({argv, argv + argc});
     }
     @autoreleasepool {

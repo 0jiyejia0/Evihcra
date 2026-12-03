@@ -62,6 +62,7 @@
 | 7z | 複数ファイル、フォルダー、空ファイル／空フォルダー | DEFLATE / LZMA2 | 7z AES-256 |
 | gzip / zlib | 単一ファイル | DEFLATE | なし |
 | XZ | 単一ファイル | LZMA2 | なし |
+| br / tar.br | 単一ファイル / 複数ファイル・フォルダー | Bloatli（標準 Brotli、レベル 0–11） | なし |
 | tar.gz / tar.zlib / tar.xz | 複数ファイル、フォルダー | TAR + 対応する符号化 | なし |
 | docx / xlsx / pptx | 対応形式の既存 Office 文書 1 個 | 内部 ZIP パーツを再エンコード。外側の ZIP は追加しません | なし |
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-brotli">
+    <comment>Brotli compressed data</comment>
+    <comment xml:lang="zh_CN">Brotli 压缩数据</comment>
+    <glob pattern="*.br"/>
+    <generic-icon name="package-x-generic"/>
+  </mime-type>
+  <mime-type type="application/x-brotli-compressed-tar">
+    <comment>Brotli compressed TAR archive</comment>
+    <comment xml:lang="zh_CN">Brotli 压缩的 TAR 归档</comment>
+    <glob pattern="*.tar.br" weight="60"/>
+    <generic-icon name="package-x-generic"/>
+  </mime-type>
+</mime-info>

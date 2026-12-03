@@ -188,6 +188,22 @@ def main():
             test = subprocess.run(["C:/Program Files/7-Zip/7z.exe", "t", str(encrypted), "-pgui-test-password"], capture_output=True, timeout=20)
             assert test.returncode == 0, test.stderr
             select(111, 0)
+            # Use the actual format and level controls; the normal ZIP target must survive the round trip.
+            previous_max = win32gui.SendMessage(control(110), win32con.BM_GETCHECK, 0, 0)
+            select(107, 11)  # Bloatli (.br)
+            assert win32gui.IsWindowVisible(control(125))
+            assert win32gui.SendMessage(control(125), win32con.CB_GETCURSEL, 0, 0) == 11
+            select(125, 3)
+            bloatli = root / "gui-level-3.br"
+            win32gui.SendMessage(control(105), win32con.WM_SETTEXT, 0, str(bloatli))
+            click(114)
+            wait_until(lambda: win32gui.IsWindowEnabled(control(114)))
+            restored = root / "gui-level-3.bin"
+            subprocess.run([str(args.exe.resolve()), "decompress", str(bloatli), "-o", str(restored)], check=True)
+            assert restored.read_bytes() == original
+            select(107, 0)
+            assert not win32gui.IsWindowVisible(control(125))
+            assert win32gui.SendMessage(control(110), win32con.BM_GETCHECK, 0, 0) == previous_max
             # Cancellation through the real GUI worker, not a mocked token.
             source.write_bytes(b"a" * (32 * 1024 * 1024))
             cancelled_output = root / "cancelled.zip"

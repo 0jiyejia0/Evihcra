@@ -6,5 +6,5 @@ object Native {
     external fun cancel()
     external fun execute(paths: Array<String>, output: String, format: String, codec: String,
         encryption: String, password: String, target: Double, maximum: Boolean,
-        write: Boolean, language: String): String
+        write: Boolean, language: String, level: Int = 11): String
 }

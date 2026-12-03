@@ -44,15 +44,30 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
     var theme by mutableStateOf(prefs.getString("theme", "system") ?: "system")
     var format by mutableStateOf("zip")
     var codec by mutableStateOf("deflate")
+    var level by mutableStateOf(11)
     var encryption by mutableStateOf("none")
     var target by mutableStateOf("300")
     var maximum by mutableStateOf(false)
+    private var inactiveMaximum = true
     var password by mutableStateOf("")
     var result by mutableStateOf<JSONObject?>(null)
     var message by mutableStateOf("")
     var export by mutableStateOf<File?>(null)
     private val cancelled = AtomicBoolean(false)
     fun t(key: String) = Native.text(key, language)
+    // Bloatli is the project's Brotli codec; only .br and .tar.br carry a level.
+    fun bloatli() = format == "br" || format == "tar.br"
+    fun chooseFormat(next: String) {
+        if (bloatli() != (next == "br" || next == "tar.br")) {
+            val previous = maximum
+            maximum = inactiveMaximum
+            inactiveMaximum = previous
+        }
+        format = next
+        encryption = "none"
+        password = ""
+        result = null
+    }
     fun preferences() { prefs.edit().putString("language", language).putString("theme", theme).apply() }
     fun changeLanguage(value: String) {
         language = value
@@ -116,7 +131,7 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
     }
     fun run(write: Boolean) {
         if (busy) return
-        val ratio = target.toDoubleOrNull()
+        val ratio = if (maximum) 300.0 else target.toDoubleOrNull()
         if (ratio == null || !ratio.isFinite() || ratio <= 0) { message = t("number"); return }
         cancelled.set(false)
         busy = true; message = t("working"); result = null
@@ -126,8 +141,8 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
                 val response = withContext(Dispatchers.IO) {
                     if (cancelled.get()) throw CancellationException(t("cancelled"))
                     Native.execute(paths.map { it.absolutePath }.toTypedArray(), output.absolutePath,
-                        format, if (format == "7z") codec else "deflate", encryption,
-                        password, ratio, maximum, write, language)
+                        format, if (format == "7z") codec else if (bloatli()) "bloatli" else "deflate",
+                        encryption, password, ratio, maximum, write, language, level)
                 }
                 val json = JSONObject(response)
                 result = json
@@ -204,11 +219,15 @@ class MainActivity : ComponentActivity() {
                     vm.paths.forEach { Text(it.name) }
                     TextButton(onClick = { vm.clear() }, enabled = !vm.busy && vm.paths.isNotEmpty()) { Text(vm.t("clear")) }
                     Choice(vm.t("format_short"), vm.format,
-                        listOf("zip", "7z", "gzip", "zlib", "xz", "tar.gz", "tar.xz", "tar.zlib", "docx", "xlsx", "pptx").map { it to it }, !vm.busy) {
-                        vm.format = it; vm.encryption = "none"; vm.password = ""; vm.result = null
+                        listOf("zip", "7z", "gzip", "zlib", "xz", "tar.gz", "tar.xz", "tar.zlib", "docx", "xlsx", "pptx").map { it to it } +
+                            listOf("br" to "Bloatli (.br)", "tar.br" to "TAR + Bloatli (.tar.br)"), !vm.busy) {
+                        vm.chooseFormat(it)
                     }
                     if (vm.format == "7z") Choice(vm.t("codec_short"), vm.codec,
                         listOf("deflate", "lzma2").map { it to it }, !vm.busy) { vm.codec = it }
+                    if (vm.bloatli()) Choice(vm.t("bloatli_level"), vm.level.toString(),
+                        (0..11).map { it.toString() to it.toString() }, !vm.busy) {
+                            vm.level = it.toIntOrNull() ?: 11; vm.result = null }
                     OutlinedTextField(vm.target, { vm.target = it }, label = { Text(vm.t("target_label")) },
                         singleLine = true, enabled = !vm.busy && !vm.maximum, modifier = Modifier.fillMaxWidth())
                     Row { Checkbox(vm.maximum, { vm.maximum = it }, enabled = !vm.busy); Text(vm.t("maximum")) }

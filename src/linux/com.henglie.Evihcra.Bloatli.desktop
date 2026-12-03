@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Bloatli Archive Opener
+Name[zh_CN]=Bloatli 归档打开器
+Exec=evihcra-bloatli-open %f
+Icon=package-x-generic
+Terminal=false
+Categories=Utility;Archiving;
+MimeType=application/x-brotli;application/x-brotli-compressed-tar;
+NoDisplay=true

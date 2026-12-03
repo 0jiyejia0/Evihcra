@@ -63,12 +63,39 @@ Not every percentage is exactly representable: code lengths and nonempty block c
 | 7z | Multiple files, folders and empty entries | DEFLATE / LZMA2 | 7z AES-256 |
 | gzip / zlib | One file | DEFLATE | None |
 | XZ | One file | LZMA2 | None |
+| br / tar.br | One file / multiple files and directories | Bloatli (standard Brotli stream) | None |
 | tar.gz / tar.zlib / tar.xz | Multiple files and folders | TAR + corresponding codec | None |
 | docx / xlsx / pptx | One existing matching Office document | Internal ZIP part reencoding | None |
 
 Unicode filenames are supported. Choose a TAR combination for folder input to gzip, zlib or XZ. ZIP passwords currently require printable ASCII for interoperability; use **7z AES-256 for Unicode passwords**. ZipCrypto is weak legacy protection. 7z currently encrypts file data, leaving filenames visible; empty-only 7z archives cannot use data encryption.
 
 RAR remains under independent open-source research. This build cannot create RAR files and does not invoke an external WinRAR backend.
+
+### Bloatli levels
+
+Bloatli is Evihcra’s C++ expansion encoder for a single RFC 7932 stream. It uses Google Brotli’s 0–11 quality range and default of 11. Higher levels allow larger output. Standard Brotli decoders and the built-in decoder can restore it. [Brotli format](https://www.rfc-editor.org/rfc/rfc7932.html)
+
+| Level | Encoding |
+|---|---|
+| 0 | Compact, grouped literal meta-blocks. |
+| 1–7 | Targets of 2, 4, 8, 16, 32, 64 and 128 times the input stream size, subject to representable sizes. |
+| 8 | One original byte per meta-block. Both wide tables are queried, approaching 627.125×. |
+| 9 | Adds standard dictionary references for 186 eligible byte values, approaching 794.125× on suitable input. |
+| 10 | Fully describes the three mandatory data trees, approaching 959.875× for any content. |
+| 11 | Adds dictionary references to level 10, approaching up to 961.625× depending on the data. |
+
+At levels 10–11 the decoder can parse one mandatory data tree without querying it in that meta-block. Adjacent presets can tie for small inputs, empty streams, dictionary-ineligible data or block budgets. The table describes encoded stream size. For directories the encoder receives TAR bytes, while the CLI reports the complete archive size relative to the original file payloads.
+
+```sh
+evihcra-cli create data.bin -o data.bin.br -q 8
+evihcra-cli test data.bin.br
+evihcra-cli decompress data.bin.br -o restored.bin
+evihcra-cli create folder -o folder.tar.br --quality=11
+evihcra-cli decompress folder.tar.br
+tar -xf folder.tar
+```
+
+The CLI uses the chosen preset unless an explicit percentage target is supplied. Combine a level with `--target` and optionally `--tolerance`. Raw Brotli carries file content. The decoder strips `.br` for the output name or uses `-o`, checks stream completion and rejects trailing data. The format has no content checksum. The optional Linux desktop opener saves the decoded file and can open a restored TAR in the system archive manager. [Build and desktop integration](CONTRIBUTING.md#bloatli-linux)
 
 ## 🖼️ Screenshots
 
@@ -127,7 +154,7 @@ Exit codes: `0` success, `2` invalid arguments or constraints, `3` runtime error
 - Maximization applies to the current template and any explicitly selected task limits, with no claim of a global mathematical optimum. Multi-file ratio planning does not guarantee the globally nearest result.
 - File bytes, paths and empty directories are preserved; original timestamps, ACLs and other filesystem metadata are not fully retained.
 - **33100% is a coarse bound for raw DEFLATE, not a generally attainable Maximize setting.** Each Maximize DEFLATE block carries only 1 byte: all 286 literal/length and 30 distance code lengths are written with 7-bit code-length codes, and the end-of-block code and the literal take 15 bits each, for 2316 bits per byte and a raw stream approaching 28950%. When every block must carry at least one byte, this is the upper bound for RFC 1951 dynamic blocks; container overhead is extra, and complete tiny archives can exceed that ratio. A 1-byte input named `one.bin` produces a valid 402-byte ZIP (40200%) that passes Python, Info-ZIP and 7-Zip extraction. Targets within the old template's reach produce output byte-identical to 0.1.1; the widest headers, LZMA-coded chunks and multi-Block XZ only kick in beyond that. Multi-Block XZ uses SHA-256 checks, so decoders that only support CRC checks (such as Rust's lzma-rs 0.3) cannot read it; because the XZ Index cannot exceed 16 GiB, the Block count stops growing at about 8.6 billion. Extreme streams pass independent decoding in 1/7/97/65536-byte input chunks, and deliberately truncated streams fail completion checks. Middleware must drain unconsumed input and verify EOF, checksums and file length. The reported original archive/middleware is unavailable, so its root cause is unconfirmed.
-- Windows x64/x86 have runtime checks; GUI validation is primarily on x64. Windows ARM64 is cross-compiled and untested on target hardware. Android JNI output/Unicode checks pass on an Android 13 x86_64 emulator, with ARM hardware acceptance pending. macOS remote build/runtime/package evidence is in Actions; a Linux native GUI is not implemented.
+- Windows x64/x86 have runtime checks; GUI validation is primarily on x64. Windows ARM64 is cross-compiled and untested on target hardware. Android JNI output/Unicode checks pass on an Android 13 x86_64 emulator, with ARM hardware acceptance pending. macOS remote build/runtime/package evidence is in Actions; Linux provides the creation CLI and an optional native Qt 6 Bloatli opener.
 
 ## 💖 Privacy and support
 
