@@ -50,8 +50,13 @@ struct EncodingPlan {
     std::uint64_t lower_blocks = 0; // leading blocks use width-1, still all nonempty
     // DEFLATE: trailing blocks carry the widest dynamic header (width 15 only).
     // LZMA2: leading one-byte chunks are LZMA-coded instead of stored.
+    // BZip2: trailing one-byte blocks use the optimal domino-chain tables.
     std::uint64_t fat_blocks = 0;
     std::uint64_t xz_blocks = 1; // xz only; more than one switches the check to SHA-256
+    // xz only; leading standalone 1-byte 4-filter (3x BCJ + LZMA2) SHA-256 Streams (112 B each).
+    std::uint64_t xz_streams = 0;
+    // gzip only; leading standalone 1-byte FHCRC + fat DEFLATE members (310 B each).
+    std::uint64_t gzip_members = 0;
 };
 struct Plan {
     std::vector<Member> members;
@@ -83,9 +88,17 @@ EncodingPlan plan_lzma2(std::uint64_t, double desired_bytes, std::uint64_t cap, 
 EncodingPlan plan_xz(std::uint64_t, double desired_bytes, std::uint64_t cap, bool maximize,
                      bool pure);
 std::uint64_t xz_size(std::uint64_t, const EncodingPlan &);
+EncodingPlan plan_bzip2(std::uint64_t, double desired_bytes, std::uint64_t cap, bool maximize,
+                        bool pure);
+// desired_bytes and gzip_size() cover the whole .gz file (single or concatenated members).
+EncodingPlan plan_gzip(std::uint64_t, double desired_bytes, std::uint64_t cap, bool maximize,
+                       bool pure);
+std::uint64_t gzip_size(std::uint64_t, const EncodingPlan &);
 Bytes encode_deflate(const Bytes &, const EncodingPlan &, const Control & = {});
 Bytes encode_lzma2(const Bytes &, const EncodingPlan &, const Control & = {});
 Bytes encode_xz(const Bytes &, const EncodingPlan &, const Control & = {});
+Bytes encode_bzip2(const Bytes &, const EncodingPlan &, const Control & = {});
+Bytes encode_gzip(const Bytes &, const EncodingPlan &, const Control & = {});
 std::string text(const std::string &key, const std::string &language = "zh");
 const std::vector<std::string> &languages();
 bool supported_language(const std::string &);

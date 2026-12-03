@@ -62,7 +62,8 @@ std::string infer(const fs::path &p) {
     auto s = utf8(p);
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    for (auto suffix : {"tar.zlib", "tar.gz", "tar.xz", "zip", "7z", "zlib", "xz", "gz", "docx", "xlsx", "pptx"}) {
+    for (auto suffix : {"tar.zlib", "tar.gz", "tar.xz", "tar.bz2", "zip", "7z", "zlib", "xz",
+                        "bz2", "gz", "docx", "xlsx", "pptx"}) {
         std::string ext = "." + std::string(suffix);
         if (s.size() >= ext.size() && s.compare(s.size() - ext.size(), ext.size(), ext) == 0)
             return std::string(suffix) == "gz" ? "gzip" : suffix;
@@ -144,8 +145,8 @@ int run(const std::vector<std::string> &args) {
             return 0;
         }
         if (args[1] == "formats") {
-            std::cout << "{\"create\":[\"zip\",\"7z\",\"gzip\",\"zlib\",\"xz\",\"tar.gz\",\"tar."
-                          "xz\",\"tar.zlib\"],\"repack\":[\"docx\",\"xlsx\",\"pptx\"],\"encryption\":{\"zip\":[\"aes256\",\"zipcrypto\"],"
+            std::cout << "{\"create\":[\"zip\",\"7z\",\"gzip\",\"zlib\",\"xz\",\"bz2\",\"tar.gz\",\"tar."
+                          "xz\",\"tar.zlib\",\"tar.bz2\"],\"repack\":[\"docx\",\"xlsx\",\"pptx\"],\"encryption\":{\"zip\":[\"aes256\",\"zipcrypto\"],"
                          "\"7z\":[\"aes256\"]},\"zip64\":true,\"research\":[\"rar\"]}\n";
             return 0;
         }
