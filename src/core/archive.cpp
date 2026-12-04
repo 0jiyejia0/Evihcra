@@ -249,26 +249,51 @@ Bytes seven_header(const Plan &p, const Options &o, const std::vector<std::uint3
     su(out, p.members.size());
     Bytes names{0};
     std::vector<bool> empty, empty_file;
+    bool any_empty = false, any_empty_file = false, has_directory = false;
     for (const auto &member : p.members) {
-        append(names, utf16le(member.name));
+        // 7z stores folder names without a trailing separator; EmptyStream and
+        // EmptyFile identify the entries that carry no data stream.
+        auto name = member.name;
+        if (member.directory && !name.empty() && name.back() == '/')
+            name.pop_back();
+        has_directory |= member.directory;
+        append(names, utf16le(name));
         le(names, 0, 2);
         bool e = member.directory || !member.size;
         empty.push_back(e);
-        if (e)
+        any_empty |= e;
+        if (e) {
             empty_file.push_back(!member.directory);
+            any_empty_file |= !member.directory;
+        }
     }
     out.push_back(17);
     su(out, names.size());
     append(out, names);
-    if (!empty_file.empty()) {
+    if (any_empty) {
         auto bits = mask(empty);
         out.push_back(14);
         su(out, bits.size());
         append(out, bits);
-        bits = mask(empty_file);
-        out.push_back(15);
-        su(out, bits.size());
-        append(out, bits);
+        if (any_empty_file) {
+            bits = mask(empty_file);
+            out.push_back(15);
+            su(out, bits.size());
+            append(out, bits);
+        }
+    }
+    // Attributes: the DOS directory/archive bits plus the Unix mode in the
+    // upper half. Readers such as py7zr identify directories from these bits,
+    // so write them for folder archives; file-only output stays unchanged.
+    if (has_directory) {
+        out.push_back(21);
+        su(out, add64(2, mul64(4, p.members.size())));
+        out.push_back(1); // all attributes defined
+        out.push_back(0); // not external
+        for (const auto &member : p.members)
+            le(out, (member.directory ? 040755u : 0100644u) << 16 |
+                        (member.directory ? 0x8010u : 0x8020u),
+               4);
     }
     append(out, Bytes{0, 0});
     return out;
