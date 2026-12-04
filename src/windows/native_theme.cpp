@@ -3,8 +3,12 @@
 #include "native_theme.hpp"
 #include <windowsx.h>
 #include <objidl.h>
-#include <gdiplus.h>
 #include <algorithm>
+namespace Gdiplus {
+using std::max;
+using std::min;
+} // namespace Gdiplus
+#include <gdiplus.h>
 #include <vector>
 
 namespace evihcra::ui {

@@ -7,6 +7,11 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <objidl.h>
+#include <algorithm>
+namespace Gdiplus {
+using std::max;
+using std::min;
+} // namespace Gdiplus
 #include <gdiplus.h>
 #include <commctrl.h>
 #include <commdlg.h>
