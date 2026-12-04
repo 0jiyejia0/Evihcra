@@ -7,10 +7,14 @@
 #include "evihcra/build_info.hpp"
 #include <windowsx.h>
 #include <objidl.h>
+#include <algorithm>
+namespace Gdiplus {
+using std::max;
+using std::min;
+} // namespace Gdiplus
 #include <gdiplus.h>
 #include <dwmapi.h>
 #include <shlwapi.h>
-#include <algorithm>
 #include <cstring>
 #include <memory>
 
