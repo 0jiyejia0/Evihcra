@@ -141,6 +141,24 @@ int main(int argc, char **argv) {
             [app optionsChanged:format];
             require(!level.enabled && maximize.state == previousMaximum, "Return to the previous ZIP mode");
 
+            NSPopUpButton *mtime = field<NSPopUpButton *>(app, @"_mtime");
+            NSTextField *customTime = field<NSTextField *>(app, @"_customTime");
+            require(mtime.enabled && !customTime.enabled, "Default mtime hides custom timestamp");
+            [mtime selectItemAtIndex:2];
+            [app optionsChanged:mtime];
+            require(customTime.enabled && customTime.stringValue.length == 19,
+                    "Custom mtime prefills current timestamp");
+            customTime.stringValue = @"2025-06-15 14:30:40";
+            name.stringValue = @"custom-mtime";
+            [app start:create];
+            waitFor([&] { return progress.hidden; });
+            require(evihcra::fs::exists(root / "custom-mtime.zip") &&
+                        [status.stringValue isEqualToString:@"Created"],
+                    "Custom mtime create succeeds");
+            [mtime selectItemAtIndex:0];
+            [app optionsChanged:mtime];
+            require(!customTime.enabled, "Returning to source mtime disables custom field");
+
             name.stringValue = @"encrypted";
             [encryption selectItemAtIndex:1];
             [app optionsChanged:encryption];

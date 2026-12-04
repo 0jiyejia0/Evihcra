@@ -19,3 +19,8 @@ jobs:
         run: cmake --build build/bloatli --config Release --parallel 3
       - name: Run core and Bloatli tests
         run: ctest --test-dir build/bloatli -C Release --output-on-failure
+      - name: Build Windows native GUI (MSVC)
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S . -B build/win-gui -A x64 -DBUILD_TESTING=OFF
+          cmake --build build/win-gui --config Release --target Evihcra --parallel 3

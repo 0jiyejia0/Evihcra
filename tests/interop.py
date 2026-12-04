@@ -254,7 +254,7 @@ def main():
                 assert crc == (zlib.crc32(expected[i:i + 1]) & 0xFFFFFFFF) and isize == 1
                 pos += 310
             if solo_count < len(expected) or solo_count == 0:
-                assert blob[pos:pos + 10] == b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
+                assert blob[pos:pos + 4] == b"\x1f\x8b\x08\x00" and blob[pos + 8:pos + 10] == b"\x00\xff"
                 total_blocks += inspect_deflate(blob[pos + 10:-8], expected[solo_count:])
             else:
                 assert pos == len(blob)
@@ -367,6 +367,47 @@ def main():
             assert actual == expected
             assert archive.getmember(directory.name + "/空目录").isdir()
         cases.append({"case": "bzip2/tar.bz2/directory", "archive_bytes": tbz.stat().st_size})
+        # Modification time modes across ZIP, 7z, GZIP, and TAR containers.
+        mtime_src = root / "mtime-check.bin"
+        mtime_src.write_bytes(b"mtime-interoperability" * 8)
+        os.utime(mtime_src, (1710000000, 1710000000))
+        z_src = root / "mtime-source.zip"
+        cli("create", [mtime_src], z_src, "--mtime", "source")
+        with zipfile.ZipFile(z_src) as archive:
+            assert archive.infolist()[0].date_time[0] == 2024
+            assert archive.read(mtime_src.name) == mtime_src.read_bytes()
+        z_now = root / "mtime-now.zip"
+        cli("create", [mtime_src], z_now, "--mtime", "now")
+        with zipfile.ZipFile(z_now) as archive:
+            assert archive.infolist()[0].date_time[0] >= 2024
+        z_fixed = root / "mtime-fixed.zip"
+        cli("create", [mtime_src], z_fixed, "--mtime", "fixed")
+        with zipfile.ZipFile(z_fixed) as archive:
+            assert archive.infolist()[0].date_time == (1980, 1, 1, 0, 0, 0)
+        z_custom = root / "mtime-custom.zip"
+        cli("create", [mtime_src], z_custom, "--mtime", "2025-06-15 14:30:40")
+        with zipfile.ZipFile(z_custom) as archive:
+            assert archive.infolist()[0].date_time == (2025, 6, 15, 14, 30, 40)
+            assert archive.read(mtime_src.name) == mtime_src.read_bytes()
+        gz_custom = root / "mtime-custom.gz"
+        cli("create", [mtime_src], gz_custom, "--format", "gzip", "--mtime", "2024-02-29T08:15:30Z")
+        assert struct.unpack_from("<I", gz_custom.read_bytes(), 4)[0] == 1709194530
+        assert gzip.decompress(gz_custom.read_bytes()) == mtime_src.read_bytes()
+        gz_fixed = root / "mtime-fixed.gz"
+        cli("create", [mtime_src], gz_fixed, "--format", "gzip", "--mtime", "fixed")
+        assert struct.unpack_from("<I", gz_fixed.read_bytes(), 4)[0] == 0
+        tar_custom = root / "mtime-custom.tar.gz"
+        cli("create", [mtime_src], tar_custom, "--format", "tar.gz", "--mtime", "2024-02-29T08:15:30Z")
+        assert struct.unpack_from("<I", tar_custom.read_bytes(), 4)[0] == 1709194530
+        with tarfile.open(fileobj=io.BytesIO(gzip.decompress(tar_custom.read_bytes()))) as archive:
+            assert archive.getmember(mtime_src.name).mtime == 1709194530
+        sz_custom = root / "mtime-custom.7z"
+        cli("create", [mtime_src], sz_custom, "--format", "7z", "--mtime", "2024-02-29T08:15:30Z")
+        assert (unpack7(sz_custom) / mtime_src.name).read_bytes() == mtime_src.read_bytes()
+        listing = subprocess.run([str(seven), "l", "-slt", str(sz_custom)], capture_output=True, timeout=30)
+        assert listing.returncode == 0 and "Modified = 2024-02-29" in listing.stdout.decode("utf-8", "replace")
+        cli("plan", [mtime_src], root / "bad-mtime.zip", "--mtime", "2025-02-29", error="mtime_invalid")
+        cases.append({"case": "mtime/source-now-custom-fixed"})
         # Decoder failures must actually be detected (CRC corruption injection).
         corrupt = bytearray((root / "normal-2.gzip").read_bytes())
         corrupt[-8] ^= 1

@@ -1319,13 +1319,17 @@ Checksums stream_bzip2(Source &source, std::uint64_t n, const EncodingPlan &plan
     return sums;
 }
 Checksums stream_gzip(Source &source, std::uint64_t n, const EncodingPlan &plan, Sink &output,
-                      const Control &control) {
+                      const Control &control, std::uint32_t mtime) {
     auto total = gzip_size(n, plan);
     Reader reader(source, n, control);
     BufferedSink writer(output);
     CountingSink counted(writer);
+    const std::uint8_t m0 = static_cast<std::uint8_t>(mtime & 0xffu);
+    const std::uint8_t m1 = static_cast<std::uint8_t>((mtime >> 8) & 0xffu);
+    const std::uint8_t m2 = static_cast<std::uint8_t>((mtime >> 16) & 0xffu);
+    const std::uint8_t m3 = static_cast<std::uint8_t>((mtime >> 24) & 0xffu);
     if (plan.gzip_members) {
-        Bytes solo_hdr{31, 139, 8, 2, 0, 0, 0, 0, 0, 255};
+        Bytes solo_hdr{31, 139, 8, 2, m0, m1, m2, m3, 0, 255};
         le(solo_hdr, crc32(solo_hdr) & 0xffffu, 2); // verified FHCRC
         const auto &fat = fat_book();
         for (std::uint64_t m = 0; m < plan.gzip_members; ++m) {
@@ -1355,7 +1359,7 @@ Checksums stream_gzip(Source &source, std::uint64_t n, const EncodingPlan &plan,
         auto tail_packed = plan.packed_size - mul64(GzipSoloDeflate, plan.gzip_members);
         EncodingPlan tail_plan{plan.width, plan.blocks - plan.gzip_members, tail_packed,
                                plan.lower_blocks, plan.fat_blocks - plan.gzip_members};
-        counted.bytes({31, 139, 8, 0, 0, 0, 0, 0, 0, 255});
+        counted.bytes({31, 139, 8, 0, m0, m1, m2, m3, 0, 255});
         Checksums tail_sums;
         encode_deflate_blocks(reader, tail_n, tail_plan, counted, control, &tail_sums);
         Bytes tail;

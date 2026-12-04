@@ -2,6 +2,7 @@
 #include "evihcra/cli.hpp"
 #include "evihcra/version.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <csignal>
 #include <cstdlib>
@@ -287,7 +288,19 @@ int run(const std::vector<std::string> &args) {
                 o.max_output = mebibytes(val());
             else if (a == "--encryption")
                 o.encryption = val();
-            else if (a == "--ask-password")
+            else if (a == "--mtime" || a.rfind("--mtime=", 0) == 0) {
+                auto v = a.find('=') != std::string::npos ? a.substr(a.find('=') + 1) : val();
+                auto lower = v;
+                std::transform(lower.begin(), lower.end(), lower.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (lower == "source" || lower == "now" || lower == "fixed") {
+                    o.mtime_mode = lower;
+                    o.custom_mtime.clear();
+                } else {
+                    o.mtime_mode = "custom";
+                    o.custom_mtime = v;
+                }
+            } else if (a == "--ask-password")
                 ask = true;
             else if (a == "--password-stdin")
                 piped = true;

@@ -19,7 +19,6 @@ using std::min;
 #include <shobjidl.h>
 #include <shellapi.h>
 #include <uxtheme.h>
-#include <algorithm>
 #include <cmath>
 #include <deque>
 #include <iomanip>
@@ -63,6 +62,8 @@ enum Id {
     Settings,
     Count,
     Level,
+    TimeMode,
+    CustomTime,
     Side = 150,
     Group,
     ResultGroup,
@@ -80,6 +81,8 @@ enum Id {
     LPacked,
     LActual,
     LLevel,
+    LTimeMode,
+    LCustomTime,
     ThemeSystem = 310,
     ThemeLight,
     ThemeDark,
@@ -153,6 +156,14 @@ bool selected_bloatli() {
 }
 int selected_level() {
     return std::clamp(selection(Level), 0, 11);
+}
+bool selected_has_mtime() {
+    auto f = selected_format();
+    return f != "zlib" && f != "xz" && f != "bz2" && f != "br";
+}
+std::string selected_mtime_mode() {
+    static constexpr const char *modes[] = {"source", "now", "custom", "fixed"};
+    return modes[std::clamp(selection(TimeMode), 0, 3)];
 }
 std::wstring format_extension(const std::string &f) {
     return wide(f == "gzip" ? "gz" : f);
@@ -269,7 +280,7 @@ void font() {
     app.appearance.dpi = app.dpi;
     for (auto &[id, h] : app.c)
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(app.appearance.font), TRUE);
-    for (int id : {Format, Codec, Encryption}) {
+    for (int id : {Format, Codec, Level, Encryption, TimeMode}) {
         SendMessageW(app.c.at(id), CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), px(21));
         SendMessageW(app.c.at(id), CB_SETITEMHEIGHT, 0, px(23));
     }
@@ -296,7 +307,7 @@ void update_theme() {
     ListView_SetBkColor(list, t.surface);
     ListView_SetTextBkColor(list, t.surface);
     ListView_SetTextColor(list, t.foreground);
-    for (int id : {Format, Codec, Encryption, Maximum})
+    for (int id : {Format, Codec, Level, Encryption, TimeMode, Maximum})
         SetWindowTheme(app.c.at(id), L"", L"");
     SendMessageW(app.c.at(Progress), PBM_SETBARCOLOR, 0, t.accent);
     RedrawWindow(app.window, nullptr, nullptr,
@@ -323,9 +334,9 @@ void translate() {
         if (id == Side)
             continue;
         auto style = GetWindowLongPtrW(h, GWL_EXSTYLE);
-        bool literal = id == Output || id == Password || id == Target || id == Files ||
-                       id == Format || id == Codec || id == Level || id == OriginalValue ||
-                       id == PackedValue;
+        bool literal = id == Output || id == Password || id == Target || id == CustomTime ||
+                       id == Files || id == Format || id == Codec || id == Level ||
+                       id == OriginalValue || id == PackedValue;
         style &= ~(WS_EX_RTLREADING | WS_EX_LAYOUTRTL);
         if (app.appearance.rtl && !literal)
             style |= WS_EX_RTLREADING;
@@ -355,6 +366,8 @@ void translate() {
                                                    {LRatio, "ratio_brief"},
                                                    {LEncryption, "encryption_label"},
                                                    {LPassword, "password_short"},
+                                                   {LTimeMode, "mtime_short"},
+                                                   {LCustomTime, "mtime_custom_short"},
                                                    {LOriginal, "original_short"},
                                                    {LPacked, "archive_size"},
                                                    {LActual, "actual_ratio"}};
@@ -366,6 +379,9 @@ void translate() {
     if (selected_format() == "zip")
         items.push_back(tr("zipcrypto_short"));
     combo(Encryption, items, encryption);
+    int timeMode = std::max(0, selection(TimeMode));
+    combo(TimeMode, {tr("mtime_source"), tr("mtime_now"), tr("mtime_custom"), tr("mtime_fixed")},
+          timeMode);
     const char *columns[] = {"file_name", "size", "location"};
     for (int i = 0; i < 3; ++i) {
         auto caption = tr(columns[i]);
@@ -376,6 +392,8 @@ void translate() {
     }
     SendMessageW(app.c.at(Password), EM_SETCUEBANNER, TRUE,
                  reinterpret_cast<LPARAM>(tr("password_not_saved").c_str()));
+    SendMessageW(app.c.at(CustomTime), EM_SETCUEBANNER, TRUE,
+                 reinterpret_cast<LPARAM>(L"YYYY-MM-DD HH:MM:SS"));
     app.translating = false;
     refresh_files();
     render_result();
@@ -399,6 +417,8 @@ void refresh_enabled() {
         EnableWindow(app.c.at(Target),
                      SendMessageW(app.c.at(Maximum), BM_GETCHECK, 0, 0) != BST_CHECKED);
         EnableWindow(app.c.at(Encryption), selected_format() == "zip" || selected_format() == "7z");
+        EnableWindow(app.c.at(TimeMode), selected_has_mtime());
+        EnableWindow(app.c.at(CustomTime), selected_has_mtime() && selection(TimeMode) == 2);
         EnableWindow(app.c.at(OpenFolder), !app.lastOutput.empty());
     }
     bool cancelFocused = GetFocus() == app.c.at(Cancel),
@@ -473,8 +493,10 @@ void place_all(const std::vector<Placement> &places) {
 }
 int side_height() {
     bool codec = selected_format() == "7z", level = selected_bloatli(),
-         password = (selected_format() == "zip" || codec) && selection(Encryption) > 0;
-    return 304 + (codec ? 30 : 0) + (level ? 30 : 0) + (password ? 30 : 0);
+         password = (selected_format() == "zip" || codec) && selection(Encryption) > 0,
+         customTime = selected_has_mtime() && selection(TimeMode) == 2;
+    return 334 + (codec ? 30 : 0) + (level ? 30 : 0) + (password ? 30 : 0) +
+           (customTime ? 30 : 0);
 }
 void layout_side() {
     if (!app.side || !app.c.count(Create))
@@ -503,13 +525,16 @@ void layout_side() {
     int width = MulDiv(std::min<LONG>(client.right, availableWidth), 96, app.dpi);
     int shift = app.sideScroll;
     bool codec = selected_format() == "7z", level = selected_bloatli(),
-         password = (selected_format() == "zip" || codec) && selection(Encryption) > 0;
+         password = (selected_format() == "zip" || codec) && selection(Encryption) > 0,
+         customTime = selected_has_mtime() && selection(TimeMode) == 2;
     ShowWindow(app.c.at(Codec), codec ? SW_SHOW : SW_HIDE);
     ShowWindow(app.c.at(LCodec), codec ? SW_SHOW : SW_HIDE);
     ShowWindow(app.c.at(Level), level ? SW_SHOW : SW_HIDE);
     ShowWindow(app.c.at(LLevel), level ? SW_SHOW : SW_HIDE);
     ShowWindow(app.c.at(Password), password ? SW_SHOW : SW_HIDE);
     ShowWindow(app.c.at(LPassword), password ? SW_SHOW : SW_HIDE);
+    ShowWindow(app.c.at(CustomTime), customTime ? SW_SHOW : SW_HIDE);
+    ShowWindow(app.c.at(LCustomTime), customTime ? SW_SHOW : SW_HIDE);
     std::vector<Placement> positions;
     auto put = [&](int id, int x, int y, int w, int h) {
         positions.push_back({app.c.at(id), px(x), px(y) - shift, px(w), px(h)});
@@ -536,6 +561,12 @@ void layout_side() {
     if (password) {
         put(LPassword, 12, y + 2, labelWidth - 4, 21);
         put(Password, fieldX, y, fieldWidth, 24);
+        y += 30;
+    }
+    row(LTimeMode, TimeMode);
+    if (customTime) {
+        put(LCustomTime, 12, y + 2, labelWidth - 4, 21);
+        put(CustomTime, fieldX, y, fieldWidth, 24);
         y += 30;
     }
     app.optionBounds = {0, -shift, px(width), px(y + 4) - shift};
@@ -798,12 +829,12 @@ void controls() {
         add(id, L"STATIC", SS_OWNERDRAW, true);
         ShowWindow(app.c.at(id), SW_HIDE);
     }
-    for (int id : {LFormat, LCodec, LLevel, LTarget, LRatio, LEncryption, LPassword, LOriginal,
-                   LPacked, LActual})
+    for (int id : {LFormat, LCodec, LLevel, LTarget, LRatio, LEncryption, LPassword, LTimeMode,
+                   LCustomTime, LOriginal, LPacked, LActual})
         add(id, L"STATIC", SS_LEFTNOWORDWRAP | SS_CENTERIMAGE, true);
     for (int id : {OriginalValue, PackedValue, RatioValue})
         add(id, L"STATIC", SS_RIGHT | SS_CENTERIMAGE, true);
-    for (int id : {Format, Codec, Level, Encryption})
+    for (int id : {Format, Codec, Level, Encryption, TimeMode})
         ui::bind_combo(
             add(id, L"COMBOBOX",
                 WS_TABSTOP | CBS_DROPDOWNLIST | CBS_HASSTRINGS | CBS_OWNERDRAWFIXED | WS_VSCROLL,
@@ -814,6 +845,8 @@ void controls() {
     ui::bind_checkbox(add(Maximum, L"BUTTON", WS_TABSTOP | BS_AUTOCHECKBOX, true), app.appearance);
     add(Password, L"EDIT", WS_TABSTOP | ES_AUTOHSCROLL | ES_PASSWORD, true);
     SendMessageW(app.c.at(Password), EM_SETLIMITTEXT, 1024, 0);
+    add(CustomTime, L"EDIT", WS_TABSTOP | ES_AUTOHSCROLL, true);
+    SendMessageW(app.c.at(CustomTime), EM_SETLIMITTEXT, 32, 0);
     for (int id : {Preview, Create, Cancel, OpenFolder})
         ui::bind_button(add(id, L"BUTTON", WS_TABSTOP | BS_OWNERDRAW, true), app.appearance,
                         id == Create);
@@ -836,8 +869,8 @@ void controls() {
         previous = app.c.at(id);
     }
     previous = HWND_TOP;
-    for (int id : {Format, Codec, Level, Target, Maximum, Encryption, Password, Preview, Create,
-                   Cancel, OpenFolder}) {
+    for (int id : {Format, Codec, Level, Target, Maximum, Encryption, Password, TimeMode,
+                   CustomTime, Preview, Create, Cancel, OpenFolder}) {
         SetWindowPos(app.c.at(id), previous, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         previous = app.c.at(id);
     }
@@ -963,6 +996,12 @@ Options options() {
     o.encryption = encryption == 1 ? "aes256" : encryption == 2 ? "zipcrypto" : "none";
     if (encryption)
         o.password = fs::path(value(Password)).u8string();
+    o.mtime_mode = selected_has_mtime() ? selected_mtime_mode() : "source";
+    if (o.mtime_mode == "custom") {
+        o.custom_mtime = fs::path(value(CustomTime)).u8string();
+        if (o.custom_mtime.empty())
+            throw Error("mtime_invalid");
+    }
     o.maximize = SendMessageW(app.c.at(Maximum), BM_GETCHECK, 0, 0) == BST_CHECKED;
     if (!o.maximize) {
         auto raw = value(Target);
@@ -985,7 +1024,7 @@ void start(bool write) {
         o = options();
     } catch (const Error &e) {
         set(Status, tr(e.key));
-        SetFocus(app.c.at(Target));
+        SetFocus(app.c.at(e.key == "mtime_invalid" ? CustomTime : Target));
         return;
     }
     if (app.worker.joinable())
@@ -1310,11 +1349,17 @@ LRESULT CALLBACK window_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         }
         if (app.busy || app.translating)
             return 0;
-        if (notification == EN_CHANGE && (id == Output || id == Target || id == Password)) {
+        if (notification == EN_CHANGE &&
+            (id == Output || id == Target || id == Password || id == CustomTime)) {
             invalidate_result();
             return 0;
         }
         if (notification == CBN_SELCHANGE) {
+            if (id == TimeMode && selection(TimeMode) == 2 && value(CustomTime).empty()) {
+                app.translating = true;
+                set(CustomTime, wide(current_local_time_string()));
+                app.translating = false;
+            }
             if (id == Format) {
                 auto current = value(Output);
                 if (!current.empty()) {
@@ -1471,7 +1516,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     UINT dpi = GetDpiForSystem();
     constexpr DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
-    RECT frame{0, 0, MulDiv(860, dpi, 96), MulDiv(490, dpi, 96)};
+    RECT frame{0, 0, MulDiv(860, dpi, 96), MulDiv(524, dpi, 96)};
     AdjustWindowRectExForDpi(&frame, style, FALSE, WS_EX_CONTROLPARENT, dpi);
     int width = std::min(frame.right - frame.left, work.right - work.left),
         height = std::min(frame.bottom - frame.top, work.bottom - work.top);
@@ -1502,7 +1547,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             }
             if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
                 GetFocus() != app.c.at(Format) && GetFocus() != app.c.at(Codec) &&
-                GetFocus() != app.c.at(Level) && GetFocus() != app.c.at(Encryption)) {
+                GetFocus() != app.c.at(Level) && GetFocus() != app.c.at(Encryption) &&
+                GetFocus() != app.c.at(TimeMode)) {
                 HWND focused = GetFocus();
                 wchar_t cls[32]{};
                 GetClassNameW(focused, cls, 32);

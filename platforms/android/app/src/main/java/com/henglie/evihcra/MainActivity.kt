@@ -61,6 +61,8 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
     var maximum by mutableStateOf(false)
     private var inactiveMaximum = true
     var password by mutableStateOf("")
+    var mtimeMode by mutableStateOf("source")
+    var customMtime by mutableStateOf("")
     var result by mutableStateOf<JSONObject?>(null)
     var message by mutableStateOf("")
     var export by mutableStateOf<File?>(null)
@@ -68,6 +70,7 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
     fun t(key: String) = Native.text(key, language)
     // Bloatli is the project's Brotli codec; only .br and .tar.br carry a level.
     fun bloatli() = format == "br" || format == "tar.br"
+    fun hasMtime() = format !in listOf("zlib", "xz", "bz2", "br")
     fun chooseFormat(next: String) {
         if (bloatli() != (next == "br" || next == "tar.br")) {
             val previous = maximum
@@ -109,6 +112,8 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
                 checkNotNull(input) { t("read") }
                 to.outputStream().use { copyBytes(input, it) }
             }
+            val lastMod = document.lastModified()
+            if (lastMod > 0L) to.setLastModified(lastMod)
         }
     }
     fun add(uris: List<Uri>, tree: Boolean = false) {
@@ -153,7 +158,9 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
                     if (cancelled.get()) throw CancellationException(t("cancelled"))
                     Native.execute(paths.map { it.absolutePath }.toTypedArray(), output.absolutePath,
                         format, if (format == "7z") codec else if (bloatli()) "bloatli" else "deflate",
-                        encryption, password, ratio, maximum, write, language, level)
+                        encryption, password, ratio, maximum, write, language, level,
+                        if (hasMtime()) mtimeMode else "source",
+                        if (hasMtime() && mtimeMode == "custom") customMtime else "")
                 }
                 val json = JSONObject(response)
                 result = json
@@ -249,6 +256,20 @@ class MainActivity : ComponentActivity() {
                     if (vm.encryption != "none") OutlinedTextField(vm.password, { vm.password = it },
                         label = { Text(vm.t("password_label")) }, visualTransformation = PasswordVisualTransformation(),
                         singleLine = true, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
+                    if (vm.hasMtime()) {
+                        Choice(vm.t("mtime_short"), vm.mtimeMode,
+                            listOf("source" to vm.t("mtime_source"), "now" to vm.t("mtime_now"),
+                                "custom" to vm.t("mtime_custom"), "fixed" to vm.t("mtime_fixed")),
+                            !vm.busy) {
+                            vm.mtimeMode = it
+                            if (it == "custom" && vm.customMtime.isBlank()) vm.customMtime = Native.currentLocalTime()
+                            vm.result = null
+                        }
+                        if (vm.mtimeMode == "custom") OutlinedTextField(vm.customMtime, { vm.customMtime = it; vm.result = null },
+                            label = { Text(vm.t("mtime_custom_short")) },
+                            placeholder = { Text("YYYY-MM-DD HH:MM:SS") },
+                            singleLine = true, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { vm.run(false) }, enabled = !vm.busy && vm.paths.isNotEmpty()) { Text(vm.t("preview_short")) }
                         Button(onClick = { vm.run(true) }, enabled = !vm.busy && vm.paths.isNotEmpty()) { Text(vm.t("create")) }

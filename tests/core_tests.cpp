@@ -238,6 +238,110 @@ int main() {
         check(doc_plan.source_size != doc_plan.stream_size && callbacks &&
                   last_done == doc_plan.stream_size && last_total == doc_plan.stream_size,
               "Office progress finishes at decoded part bytes, not document file bytes");
+        // Modification time modes: source, now, custom, fixed, plus parser validation.
+        auto now_str = current_local_time_string();
+        check(now_str.size() == 19 && now_str[4] == '-' && now_str[7] == '-' && now_str[10] == ' ' &&
+                  now_str[13] == ':' && now_str[16] == ':',
+              "current_local_time_string format");
+        auto time_src = directory / "mtime.bin";
+        {
+            std::ofstream file(time_src, std::ios::binary);
+            file << "timestamp test payload";
+        }
+        auto read_all = [](const fs::path &path) {
+            std::ifstream f(path, std::ios::binary);
+            return Bytes(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+        };
+        auto u16 = [](const Bytes &b, std::size_t at) -> std::uint16_t {
+            return static_cast<std::uint16_t>(b[at] | (static_cast<unsigned>(b[at + 1]) << 8));
+        };
+        auto u32 = [](const Bytes &b, std::size_t at) -> std::uint32_t {
+            return static_cast<std::uint32_t>(b[at]) | (static_cast<std::uint32_t>(b[at + 1]) << 8) |
+                   (static_cast<std::uint32_t>(b[at + 2]) << 16) |
+                   (static_cast<std::uint32_t>(b[at + 3]) << 24);
+        };
+        {
+            Options o;
+            o.inputs = {time_src};
+            o.output = directory / "fixed.zip";
+            o.mtime_mode = "fixed";
+            create_archive(o);
+            auto blob = read_all(o.output);
+            check(u16(blob, 10) == 0 && u16(blob, 12) == 33, "Fixed ZIP uses 1980-01-01 00:00:00");
+        }
+        {
+            Options o;
+            o.inputs = {time_src};
+            o.output = directory / "custom.zip";
+            o.mtime_mode = "custom";
+            o.custom_mtime = "2025/06/15 14:30:40";
+            auto plan = create_archive(o);
+            auto blob = read_all(o.output);
+            const std::uint16_t exp_time = (14u << 11) | (30u << 5) | (40u / 2);
+            const std::uint16_t exp_date = ((2025u - 1980u) << 9) | (6u << 5) | 15u;
+            check(u16(blob, 10) == exp_time && u16(blob, 12) == exp_date,
+                  "Custom local ZIP DOS time/date");
+            check(plan.members[0].resolved_dos_time == exp_time &&
+                      plan.members[0].resolved_dos_date == exp_date,
+                  "Plan records resolved DOS time/date");
+        }
+        {
+            Options o;
+            o.inputs = {time_src};
+            o.output = directory / "now.zip";
+            o.mtime_mode = "now";
+            create_archive(o);
+            auto blob = read_all(o.output);
+            check(u16(blob, 12) > 33, "System time ZIP is newer than 1980-01-01");
+        }
+        {
+            Options o;
+            o.inputs = {time_src};
+            o.output = directory / "source.zip";
+            create_archive(o);
+            auto blob = read_all(o.output);
+            check(u16(blob, 12) > 33, "Source file time ZIP is newer than 1980-01-01");
+        }
+        {
+            Options o;
+            o.inputs = {time_src};
+            o.output = directory / "utc.gz";
+            o.format = "gzip";
+            o.mtime_mode = "custom";
+            o.custom_mtime = "2024-02-29T08:15:30Z";
+            create_archive(o);
+            auto blob = read_all(o.output);
+            // 2024-02-29T08:15:30Z == 1709194530
+            check(u32(blob, 4) == 1709194530u, "Custom UTC GZIP MTIME");
+        }
+        {
+            Options o;
+            o.inputs = {time_src};
+            o.output = directory / "tz.gz";
+            o.format = "gzip";
+            o.mtime_mode = "custom";
+            o.custom_mtime = "2024-02-29 16:15:30+08:00";
+            create_archive(o);
+            auto blob = read_all(o.output);
+            check(u32(blob, 4) == 1709194530u, "Custom offset GZIP MTIME");
+        }
+        for (const char *bad : {"", "not-a-date", "1979-12-31 23:59:59", "2100-01-01 00:00:00",
+                                "2025-02-29 00:00:00", "2025-13-01", "2025-04-31",
+                                "2025-06-15 24:00:00", "2025-06-15 12:60:00",
+                                "2025-06-15 12:00:00 extra", "2025-06-15T12:00:00+25:00"}) {
+            Options o;
+            o.inputs = {time_src};
+            o.output = directory / "bad-time.zip";
+            o.mtime_mode = "custom";
+            o.custom_mtime = bad;
+            bool rejected = false;
+            try {
+                plan_archive(o);
+            } catch (const Error &e) {
+                rejected = e.key == "mtime_invalid";
+            }
+            check(rejected, "Invalid custom modification time is rejected");
+        }
         check(json_escape("a\n\"\\") == "a\\u000a\\\"\\\\", "JSON escaping");
         std::cout << "Core invariants passed\n";
         return 0;

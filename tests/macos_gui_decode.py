@@ -16,6 +16,12 @@ def main():
     with zipfile.ZipFile(args.fixtures / 'plain.zip') as archive:
         assert archive.namelist() == [source.name]
         assert archive.read(source.name) == source.read_bytes()
+        assert archive.infolist()[0].date_time[0] >= 2024
+        assert archive.testzip() is None
+    with zipfile.ZipFile(args.fixtures / 'custom-mtime.zip') as archive:
+        assert archive.namelist() == [source.name]
+        assert archive.read(source.name) == source.read_bytes()
+        assert archive.infolist()[0].date_time == (2025, 6, 15, 14, 30, 40)
         assert archive.testzip() is None
     output = args.fixtures / 'encrypted-decoded'
     assert not output.exists()

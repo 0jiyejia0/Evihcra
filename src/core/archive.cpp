@@ -1,5 +1,8 @@
 #include "stream.hpp"
+#include <cctype>
+#include <chrono>
 #include <cmath>
+#include <ctime>
 #include <iomanip>
 #include <set>
 #include <sstream>
@@ -11,6 +14,296 @@ namespace evihcra {
 namespace {
 constexpr std::uint64_t Zip32 = 0xffffffffull;
 constexpr std::uint64_t TarOctalMax = 077777777777ull;
+constexpr std::int64_t FiletimeEpochDiff = 11644473600LL;
+struct CivilTime {
+    int year = 1980, month = 1, day = 1, hour = 0, minute = 0, second = 0;
+};
+struct ResolvedTime {
+    std::int64_t unix_sec = 0;
+    std::uint16_t dos_time = 0, dos_date = 33;
+};
+bool is_leap(int y) {
+    return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
+}
+int days_in_month(int y, int m) {
+    static constexpr int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    return m == 2 && is_leap(y) ? 29 : days[m - 1];
+}
+std::int64_t days_from_civil(int y, int m, int d) {
+    y -= m <= 2;
+    const std::int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(y - era * 400);
+    const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + static_cast<unsigned>(d) - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + static_cast<std::int64_t>(doe) - 719468;
+}
+void civil_from_days(std::int64_t z, int &y, int &m, int &d) {
+    z += 719468;
+    const std::int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    const unsigned doe = static_cast<unsigned>(z - era * 146097);
+    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    y = static_cast<int>(yoe) + static_cast<int>(era * 400);
+    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const unsigned mp = (5 * doy + 2) / 153;
+    d = static_cast<int>(doy - (153 * mp + 2) / 5 + 1);
+    m = static_cast<int>(mp + (mp < 10 ? 3 : -9));
+    y += (m <= 2);
+}
+std::pair<std::uint16_t, std::uint16_t> encode_dos(CivilTime t) {
+    if (t.year < 1980)
+        return {std::uint16_t{0}, std::uint16_t{33}};
+    if (t.year > 2107)
+        t = {2107, 12, 31, 23, 59, 58};
+    auto dos_time =
+        static_cast<std::uint16_t>((t.hour << 11) | (t.minute << 5) | (t.second / 2));
+    auto dos_date = static_cast<std::uint16_t>(((t.year - 1980) << 9) | (t.month << 5) | t.day);
+    return {dos_time, dos_date};
+}
+bool decode_dos(std::uint16_t dos_time, std::uint16_t dos_date, CivilTime &out) {
+    int year = 1980 + ((dos_date >> 9) & 0x7f);
+    int month = (dos_date >> 5) & 0x0f;
+    int day = dos_date & 0x1f;
+    int hour = (dos_time >> 11) & 0x1f;
+    int minute = (dos_time >> 5) & 0x3f;
+    int second = (dos_time & 0x1f) * 2;
+    if (month < 1 || month > 12 || day < 1 || day > days_in_month(year, month) || hour > 23 ||
+        minute > 59 || second > 59)
+        return false;
+    out = {year, month, day, hour, minute, second};
+    return true;
+}
+#if defined(_WIN32)
+CivilTime unix_to_local(std::int64_t unix_sec) {
+    std::int64_t ticks =
+        unix_sec <= -FiletimeEpochDiff ? 0 : (unix_sec + FiletimeEpochDiff) * 10000000LL;
+    ULARGE_INTEGER u{};
+    u.QuadPart = static_cast<ULONGLONG>(ticks);
+    FILETIME ft{u.LowPart, u.HighPart};
+    SYSTEMTIME utc{}, loc{};
+    if (FileTimeToSystemTime(&ft, &utc) && SystemTimeToTzSpecificLocalTime(nullptr, &utc, &loc))
+        return {loc.wYear, loc.wMonth, loc.wDay, loc.wHour, loc.wMinute, loc.wSecond};
+    auto days = unix_sec >= 0 ? unix_sec / 86400 : (unix_sec - 86399) / 86400;
+    auto rem = unix_sec - days * 86400;
+    int y = 1980, m = 1, d = 1;
+    civil_from_days(days, y, m, d);
+    return {y, m, d, static_cast<int>(rem / 3600), static_cast<int>((rem % 3600) / 60),
+            static_cast<int>(rem % 60)};
+}
+std::int64_t local_to_unix(const CivilTime &loc) {
+    SYSTEMTIME local_st{};
+    local_st.wYear = static_cast<WORD>(loc.year);
+    local_st.wMonth = static_cast<WORD>(loc.month);
+    local_st.wDay = static_cast<WORD>(loc.day);
+    local_st.wHour = static_cast<WORD>(loc.hour);
+    local_st.wMinute = static_cast<WORD>(loc.minute);
+    local_st.wSecond = static_cast<WORD>(loc.second);
+    SYSTEMTIME utc{};
+    FILETIME ft{};
+    if (TzSpecificLocalTimeToSystemTime(nullptr, &local_st, &utc) &&
+        SystemTimeToFileTime(&utc, &ft)) {
+        ULARGE_INTEGER u{};
+        u.LowPart = ft.dwLowDateTime;
+        u.HighPart = ft.dwHighDateTime;
+        auto secs = u.QuadPart / 10000000ULL;
+        constexpr auto diff = static_cast<std::uint64_t>(FiletimeEpochDiff);
+        return secs >= diff ? static_cast<std::int64_t>(secs - diff)
+                            : -static_cast<std::int64_t>(diff - secs);
+    }
+    return days_from_civil(loc.year, loc.month, loc.day) * 86400LL + loc.hour * 3600LL +
+           loc.minute * 60LL + loc.second;
+}
+#else
+std::int64_t current_utc_offset() {
+    std::time_t now = std::time(nullptr);
+    std::tm loc{}, utc{};
+    if (localtime_r(&now, &loc) && gmtime_r(&now, &utc)) {
+        auto loc_sec = days_from_civil(loc.tm_year + 1900, loc.tm_mon + 1, loc.tm_mday) * 86400LL +
+                       loc.tm_hour * 3600LL + loc.tm_min * 60LL + loc.tm_sec;
+        auto utc_sec = days_from_civil(utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday) * 86400LL +
+                       utc.tm_hour * 3600LL + utc.tm_min * 60LL + utc.tm_sec;
+        return loc_sec - utc_sec;
+    }
+    return 0;
+}
+CivilTime unix_to_local(std::int64_t unix_sec) {
+    if (unix_sec >= static_cast<std::int64_t>(std::numeric_limits<std::time_t>::min()) &&
+        unix_sec <= static_cast<std::int64_t>(std::numeric_limits<std::time_t>::max())) {
+        std::time_t tt = static_cast<std::time_t>(unix_sec);
+        std::tm loc{};
+        if (localtime_r(&tt, &loc))
+            return {loc.tm_year + 1900, loc.tm_mon + 1, loc.tm_mday, loc.tm_hour, loc.tm_min,
+                    std::min(loc.tm_sec, 59)};
+    }
+    auto shifted = unix_sec + current_utc_offset();
+    auto days = shifted >= 0 ? shifted / 86400 : (shifted - 86399) / 86400;
+    auto rem = shifted - days * 86400;
+    int y = 1980, m = 1, d = 1;
+    civil_from_days(days, y, m, d);
+    return {y, m, d, static_cast<int>(rem / 3600), static_cast<int>((rem % 3600) / 60),
+            static_cast<int>(rem % 60)};
+}
+std::int64_t local_to_unix(const CivilTime &loc) {
+    if (sizeof(std::time_t) >= 8 || (loc.year >= 1970 && loc.year <= 2037)) {
+        std::tm tm{};
+        tm.tm_year = loc.year - 1900;
+        tm.tm_mon = loc.month - 1;
+        tm.tm_mday = loc.day;
+        tm.tm_hour = loc.hour;
+        tm.tm_min = loc.minute;
+        tm.tm_sec = loc.second;
+        tm.tm_isdst = -1;
+        std::time_t tt = std::mktime(&tm);
+        if (tt != static_cast<std::time_t>(-1))
+            return static_cast<std::int64_t>(tt);
+    }
+    return days_from_civil(loc.year, loc.month, loc.day) * 86400LL + loc.hour * 3600LL +
+           loc.minute * 60LL + loc.second - current_utc_offset();
+}
+#endif
+std::uint64_t unix_to_filetime(std::int64_t unix_sec) {
+    if (unix_sec <= -FiletimeEpochDiff)
+        return 0;
+    return static_cast<std::uint64_t>(unix_sec + FiletimeEpochDiff) * 10000000ULL;
+}
+ResolvedTime from_unix(std::int64_t unix_sec) {
+    auto dos = encode_dos(unix_to_local(unix_sec));
+    return {unix_sec, dos.first, dos.second};
+}
+ResolvedTime parse_custom_mtime(const std::string &raw) {
+    std::size_t start = 0, end = raw.size();
+    while (start < end && std::isspace(static_cast<unsigned char>(raw[start])))
+        ++start;
+    while (end > start && std::isspace(static_cast<unsigned char>(raw[end - 1])))
+        --end;
+    std::string s = raw.substr(start, end - start);
+    if (s.empty())
+        throw Error("mtime_invalid");
+    std::size_t at = 0;
+    auto digits = [&](std::size_t min_n, std::size_t max_n) -> int {
+        std::size_t begin = at;
+        int value = 0;
+        while (at < s.size() && std::isdigit(static_cast<unsigned char>(s[at])) &&
+               at - begin < max_n) {
+            value = value * 10 + (s[at] - '0');
+            ++at;
+        }
+        if (at - begin < min_n)
+            throw Error("mtime_invalid", raw);
+        return value;
+    };
+    CivilTime c;
+    c.year = digits(4, 4);
+    if (at >= s.size() || (s[at] != '-' && s[at] != '/'))
+        throw Error("mtime_invalid", raw);
+    char sep = s[at++];
+    c.month = digits(1, 2);
+    if (at >= s.size() || s[at] != sep)
+        throw Error("mtime_invalid", raw);
+    ++at;
+    c.day = digits(1, 2);
+    if (c.year < 1980 || c.year > 2099 || c.month < 1 || c.month > 12 || c.day < 1 ||
+        c.day > days_in_month(c.year, c.month))
+        throw Error("mtime_invalid", raw);
+    if (at < s.size() && (s[at] == ' ' || s[at] == 'T' || s[at] == 't')) {
+        if (s[at] == ' ') {
+            while (at < s.size() && s[at] == ' ')
+                ++at;
+        } else {
+            ++at;
+        }
+        c.hour = digits(1, 2);
+        if (at >= s.size() || s[at] != ':')
+            throw Error("mtime_invalid", raw);
+        ++at;
+        c.minute = digits(2, 2);
+        if (at < s.size() && s[at] == ':') {
+            ++at;
+            c.second = digits(2, 2);
+        }
+        if (c.hour > 23 || c.minute > 59 || c.second > 59)
+            throw Error("mtime_invalid", raw);
+    }
+    while (at < s.size() && s[at] == ' ')
+        ++at;
+    bool has_tz = false;
+    std::int64_t tz_offset = 0;
+    if (at < s.size()) {
+        if (s[at] == 'Z' || s[at] == 'z') {
+            has_tz = true;
+            ++at;
+        } else if (s[at] == '+' || s[at] == '-') {
+            has_tz = true;
+            int sign = s[at++] == '+' ? 1 : -1;
+            int tzh = digits(2, 2);
+            if (at < s.size() && s[at] == ':')
+                ++at;
+            int tzm = digits(2, 2);
+            if (tzh > 23 || tzm > 59)
+                throw Error("mtime_invalid", raw);
+            tz_offset = sign * (tzh * 3600LL + tzm * 60LL);
+        } else {
+            throw Error("mtime_invalid", raw);
+        }
+    }
+    if (at != s.size())
+        throw Error("mtime_invalid", raw);
+    if (has_tz) {
+        std::int64_t unix_sec = days_from_civil(c.year, c.month, c.day) * 86400LL +
+                                c.hour * 3600LL + c.minute * 60LL + c.second - tz_offset;
+        if (unix_sec < 0)
+            throw Error("mtime_invalid", raw);
+        auto dos = encode_dos(unix_to_local(unix_sec));
+        return {unix_sec, dos.first, dos.second};
+    }
+    auto dos = encode_dos(c);
+    return {local_to_unix(c), dos.first, dos.second};
+}
+void resolve_timestamps(Plan &p, const Options &o) {
+    if (o.mtime_mode == "fixed") {
+        for (auto &m : p.members) {
+            m.resolved_mtime_unix = 0;
+            m.resolved_dos_time = 0;
+            m.resolved_dos_date = 33;
+        }
+        p.archive_mtime_unix = 0;
+        return;
+    }
+    if (o.mtime_mode == "now" || o.mtime_mode == "custom") {
+        ResolvedTime fixed = o.mtime_mode == "custom"
+                                 ? parse_custom_mtime(o.custom_mtime)
+                                 : from_unix(static_cast<std::int64_t>(
+                                       std::chrono::duration_cast<std::chrono::seconds>(
+                                           std::chrono::system_clock::now().time_since_epoch())
+                                           .count()));
+        for (auto &m : p.members) {
+            m.resolved_mtime_unix = fixed.unix_sec;
+            m.resolved_dos_time = fixed.dos_time;
+            m.resolved_dos_date = fixed.dos_date;
+        }
+        p.archive_mtime_unix = fixed.unix_sec;
+        return;
+    }
+    std::int64_t latest = 0;
+    bool has_latest = false;
+    for (auto &m : p.members) {
+        CivilTime dos_civil;
+        if (m.has_source_dos && decode_dos(m.source_dos_time, m.source_dos_date, dos_civil)) {
+            m.resolved_dos_time = m.source_dos_time;
+            m.resolved_dos_date = m.source_dos_date;
+            m.resolved_mtime_unix = local_to_unix(dos_civil);
+        } else {
+            auto r = from_unix(m.source_mtime_unix);
+            m.resolved_mtime_unix = r.unix_sec;
+            m.resolved_dos_time = r.dos_time;
+            m.resolved_dos_date = r.dos_date;
+        }
+        if (!has_latest || m.resolved_mtime_unix > latest) {
+            latest = m.resolved_mtime_unix;
+            has_latest = true;
+        }
+    }
+    p.archive_mtime_unix = has_latest ? latest : 0;
+}
 bool is_document(const Options &o) {
     return o.format == "docx" || o.format == "xlsx" || o.format == "pptx";
 }
@@ -90,6 +383,13 @@ void validate(const Options &o) {
     auto parent = o.output.parent_path();
     if (!parent.empty() && !fs::is_directory(parent))
         throw Error("output_parent");
+    if (o.mtime_mode != "source" && o.mtime_mode != "now" && o.mtime_mode != "custom" &&
+        o.mtime_mode != "fixed")
+        throw Error("argument", o.mtime_mode);
+    if (o.mtime_mode == "custom")
+        (void)parse_custom_mtime(o.custom_mtime);
+    else if (!o.custom_mtime.empty())
+        throw Error("argument", o.custom_mtime);
 }
 std::string name_key(std::string s) {
     if (!s.empty() && s.back() == '/')
@@ -150,7 +450,9 @@ std::vector<Member> collect(const Options &o, const Control &control) {
         bytes = add64(bytes, size);
         if (o.max_input && bytes > o.max_input)
             throw Error("input_budget");
-        entries.push_back({path, stored, size, directory, fs::last_write_time(path)});
+        Member entry{path, stored, size, directory, fs::last_write_time(path)};
+        entry.source_mtime_unix = file_mtime_unix(path);
+        entries.push_back(std::move(entry));
     };
     for (auto root : o.inputs) {
         root = fs::absolute(root).lexically_normal();
@@ -282,6 +584,16 @@ Bytes seven_header(const Plan &p, const Options &o, const std::vector<std::uint3
             append(out, bits);
         }
     }
+    // MTime (7z FilesInfo property 20, Windows FILETIME UTC). Omitted in
+    // "fixed" mode so deterministic legacy file-only output stays unchanged.
+    if (o.mtime_mode != "fixed") {
+        out.push_back(20);
+        su(out, add64(2, mul64(8, p.members.size())));
+        out.push_back(1); // all mtimes defined
+        out.push_back(0); // not external
+        for (const auto &member : p.members)
+            le(out, unix_to_filetime(member.resolved_mtime_unix), 8);
+    }
     // Attributes: the DOS directory/archive bits plus the Unix mode in the
     // upper half. Readers such as py7zr identify directories from these bits,
     // so write them for folder archives; file-only output stays unchanged.
@@ -407,7 +719,8 @@ std::uint64_t tar_size(const Plan &p) {
     }
     return size;
 }
-Bytes tar_header(const std::string &name, std::uint64_t size, char type, bool directory = false) {
+Bytes tar_header(const std::string &name, std::uint64_t size, char type, bool directory = false,
+                 std::uint64_t mtime = 0) {
     if (name.size() > 100)
         throw Error("internal");
     Bytes header(512);
@@ -424,7 +737,7 @@ Bytes tar_header(const std::string &name, std::uint64_t size, char type, bool di
     octal(108, 8, 0);
     octal(116, 8, 0);
     octal(124, 12, size);
-    octal(136, 12, 0);
+    octal(136, 12, std::min(mtime, TarOctalMax));
     std::fill(header.begin() + 148, header.begin() + 156, ' ');
     header[156] = type;
     std::memcpy(header.data() + 257, "ustar", 5);
@@ -478,16 +791,18 @@ class TarSource final : public Source {
             at_ = 0;
             auto payload = pax_payload(m);
             auto name = m.name;
+            auto mtime =
+                m.resolved_mtime_unix > 0 ? static_cast<std::uint64_t>(m.resolved_mtime_unix) : 0ull;
             if (!payload.empty()) {
-                append(header_,
-                       tar_header("PaxHeaders/" + std::to_string(index_), payload.size(), 'x'));
+                append(header_, tar_header("PaxHeaders/" + std::to_string(index_), payload.size(),
+                                           'x', false, mtime));
                 append(header_, payload);
                 header_.resize(static_cast<std::size_t>(align64(header_.size(), 512)), 0);
                 if (pax_name(m))
                     name = "entry-" + std::to_string(index_) + (m.directory ? "/" : "");
             }
             append(header_, tar_header(name, m.size > TarOctalMax ? 0 : m.size,
-                                       m.directory ? '5' : '0', m.directory));
+                                       m.directory ? '5' : '0', m.directory, mtime));
             if (m.directory)
                 ++index_;
             else
@@ -559,8 +874,8 @@ void make_zip(AtomicOutput &output, const Plan &p, const Options &o, const Contr
         le(header, e.version, 2);
         le(header, e.flags, 2);
         le(header, e.method, 2);
-        le(header, 0, 2);
-        le(header, 33, 2);
+        le(header, m.resolved_dos_time, 2);
+        le(header, m.resolved_dos_date, 2);
         le(header, 0, 4);
         le(header, e.large_sizes ? Zip32 : e.coded, 4);
         le(header, e.large_sizes ? Zip32 : m.size, 4);
@@ -619,8 +934,8 @@ void make_zip(AtomicOutput &output, const Plan &p, const Options &o, const Contr
         le(entry, e.version, 2);
         le(entry, e.flags, 2);
         le(entry, e.method, 2);
-        le(entry, 0, 2);
-        le(entry, 33, 2);
+        le(entry, m.resolved_dos_time, 2);
+        le(entry, m.resolved_dos_date, 2);
         le(entry, crcs[i], 4);
         le(entry, e.coded >= Zip32 ? Zip32 : e.coded, 4);
         le(entry, m.size >= Zip32 ? Zip32 : m.size, 4);
@@ -728,7 +1043,12 @@ void make_wrapper(AtomicOutput &output, const Plan &p, const Options &o, const C
         return;
     }
     if (is_gzip(o)) {
-        stream_gzip(*source, p.stream_size, p.streams[0], output, control);
+        std::uint32_t mtime = 0;
+        if (o.mtime_mode != "fixed" && p.archive_mtime_unix > 0)
+            mtime = p.archive_mtime_unix > static_cast<std::int64_t>(UINT32_MAX)
+                        ? UINT32_MAX
+                        : static_cast<std::uint32_t>(p.archive_mtime_unix);
+        stream_gzip(*source, p.stream_size, p.streams[0], output, control, mtime);
         return;
     }
     if (is_bzip2_format(o)) {
@@ -761,6 +1081,7 @@ Plan plan_archive(const Options &o, const Control &control) {
         }
         p.source_size = add64(p.source_size, m.size);
     }
+    resolve_timestamps(p, o);
     p.uses_tar = o.format.rfind("tar.", 0) == 0;
     p.stream_size = p.uses_tar ? tar_size(p) : p.source_size;
     if (p.repacked_document)
@@ -976,7 +1297,11 @@ std::string plan_json(const Plan &p, const Options &o, bool written) {
         out << "null";
     out << ",\"uses_tar\":" << (p.uses_tar ? "true" : "false")
         << ",\"repacked_document\":" << (p.repacked_document ? "true" : "false")
-        << ",\"uses_zip64\":" << (p.uses_zip64 ? "true" : "false") << ",\"output\":\""
+        << ",\"uses_zip64\":" << (p.uses_zip64 ? "true" : "false") << ",\"mtime_mode\":\""
+        << json_escape(o.mtime_mode) << "\"";
+    if (o.mtime_mode == "custom")
+        out << ",\"custom_mtime\":\"" << json_escape(o.custom_mtime) << "\"";
+    out << ",\"output\":\""
         << json_escape(utf8(o.output)) << "\",\"members\":[";
     for (std::size_t i = 0; i < p.members.size(); ++i) {
         if (i)
@@ -1001,5 +1326,17 @@ std::string plan_json(const Plan &p, const Options &o, bool written) {
     }
     out << "]}";
     return out.str();
+}
+std::string current_local_time_string() {
+    auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                   std::chrono::system_clock::now().time_since_epoch())
+                   .count();
+    auto c = unix_to_local(static_cast<std::int64_t>(now));
+    std::ostringstream s;
+    s.imbue(std::locale::classic());
+    s << std::setfill('0') << std::setw(4) << c.year << '-' << std::setw(2) << c.month << '-'
+      << std::setw(2) << c.day << ' ' << std::setw(2) << c.hour << ':' << std::setw(2)
+      << c.minute << ':' << std::setw(2) << c.second;
+    return s.str();
 }
 } // namespace evihcra

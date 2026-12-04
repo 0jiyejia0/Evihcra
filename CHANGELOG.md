@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 感谢 @Tpwalk1145 的 PR #12：修复旧版 Windows SDK 在 `NOMINMAX` 下的 GDI+ 编译问题，并在 Windows CI 补充 MSVC 原生 GUI 构建检查。
+- 响应 Issue #11：归档修改时间不再固定为 `1980-01-01`，新增修改时间模式支持——保留源文件时间（默认）、当前系统时间、自定义时间（`YYYY-MM-DD HH:MM:SS`）与固定 `1980-01-01`（确定性兼容模式），覆盖 ZIP / Office OPC / 7z / GZIP / TAR 容器、CLI `--mtime`、Windows / macOS / Android 界面及八语言文案。
 - 修复 7z 目录元数据：目录名不再带尾部 `/`，无数据流的条目写入 EmptyStream，含目录的归档写入 DOS/Unix 属性；py7zr 等读取器可正确还原目录。仅含文件的 7z 产物保持不变。
 
 ## 0.1.2

@@ -32,6 +32,10 @@ struct Options {
     std::uint64_t max_input = 0;
     std::uint64_t max_output = 0;
     int bloatli_quality = 11; // 0..11, applies to .br and .tar.br
+    // Archive entry modification time: "source" (input file mtime), "now"
+    // (system time), "custom" (parse custom_mtime), or "fixed" (1980-01-01 / 0).
+    std::string mtime_mode = "source";
+    std::string custom_mtime;
 };
 struct Member {
     fs::path path;
@@ -43,6 +47,11 @@ struct Member {
     std::uint64_t data_offset = 0, compressed_size = 0;
     std::uint32_t expected_crc = 0;
     unsigned source_method = 0;
+    std::int64_t source_mtime_unix = 0;
+    std::uint16_t source_dos_time = 0, source_dos_date = 33;
+    bool has_source_dos = false;
+    std::int64_t resolved_mtime_unix = 0;
+    std::uint16_t resolved_dos_time = 0, resolved_dos_date = 33;
 };
 struct EncodingPlan {
     unsigned width = 15;
@@ -76,6 +85,7 @@ struct Plan {
     bool uses_tar = false;
     bool uses_zip64 = false;
     bool repacked_document = false;
+    std::int64_t archive_mtime_unix = 0;
 };
 struct Control {
     std::atomic_bool *cancelled = nullptr;
@@ -122,5 +132,6 @@ std::string language_from_locale(const std::string &locale_tag);
 std::string language_name(const std::string &);
 std::string json_escape(const std::string &);
 std::string plan_json(const Plan &, const Options &, bool written);
+std::string current_local_time_string();
 std::string utf8(const fs::path &);
 } // namespace evihcra

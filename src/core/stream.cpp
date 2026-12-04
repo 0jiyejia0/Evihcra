@@ -5,6 +5,7 @@
 #else
 #include <cerrno>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #if defined(__ANDROID__)
 #include <sys/syscall.h>
@@ -47,6 +48,25 @@ bool linklike(const fs::path &p) {
         return true;
 #endif
     return false;
+}
+std::int64_t file_mtime_unix(const fs::path &p) {
+#if defined(_WIN32)
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &info))
+        return 0;
+    ULARGE_INTEGER u{};
+    u.LowPart = info.ftLastWriteTime.dwLowDateTime;
+    u.HighPart = info.ftLastWriteTime.dwHighDateTime;
+    constexpr std::uint64_t EpochDiff = 11644473600ULL;
+    auto secs = u.QuadPart / 10000000ULL;
+    return secs >= EpochDiff ? static_cast<std::int64_t>(secs - EpochDiff)
+                             : -static_cast<std::int64_t>(EpochDiff - secs);
+#else
+    struct stat st {};
+    if (::stat(p.c_str(), &st) != 0)
+        return 0;
+    return static_cast<std::int64_t>(st.st_mtime);
+#endif
 }
 FileSource::FileSource(const Member &member, const Control &control)
     : member_(member), control_(control) {

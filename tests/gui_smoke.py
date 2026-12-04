@@ -92,6 +92,7 @@ def main():
             assert not win32gui.GetWindowLong(window, win32con.GWL_STYLE) & win32con.WS_VSCROLL
             assert not win32gui.IsWindowVisible(control(108)), "ZIP should not show the 7z codec selector"
             assert not win32gui.IsWindowVisible(control(112)), "Unencrypted mode should not show a password field"
+            assert not win32gui.IsWindowVisible(control(127)), "Default time mode should not show custom timestamp input"
             dest = root / "gui-result.zip"
             win32gui.SendMessage(control(105), win32con.WM_SETTEXT, 0, str(dest))
             buffer = ctypes.create_unicode_buffer(32768)
@@ -106,6 +107,7 @@ def main():
             assert dest.exists(), (win32gui.GetWindowText(control(121)), win32gui.GetWindowText(control(105)), list(root.iterdir()))
             with zipfile.ZipFile(dest) as archive:
                 assert archive.read(source.name) == original
+                assert archive.infolist()[0].date_time[0] >= 2024
 
             def screenshot(filename):
                 win32gui.ShowWindow(window, win32con.SW_SHOWNOACTIVATE)
@@ -140,7 +142,7 @@ def main():
             assert win32gui.IsWindowVisible(control(108))
             assert win32gui.IsWindowVisible(control(112))
             panel_rect = win32gui.GetWindowRect(control(150))
-            for identifier in (107, 108, 109, 110, 111, 112, 113, 114, 116):
+            for identifier in (107, 108, 109, 110, 111, 112, 126, 113, 114, 116):
                 rect = win32gui.GetWindowRect(control(identifier))
                 assert panel_rect[1] <= rect[1] < rect[3] <= panel_rect[3], (identifier, rect, panel_rect)
             screenshot("gui-en-dark-encrypted.png")
@@ -204,6 +206,27 @@ def main():
             select(107, 0)
             assert not win32gui.IsWindowVisible(control(125))
             assert win32gui.SendMessage(control(110), win32con.BM_GETCHECK, 0, 0) == previous_max
+            # Custom and fixed modification times through the real GUI controls.
+            select(126, 2)  # Custom time
+            assert win32gui.IsWindowVisible(control(127))
+            win32gui.SendMessage(control(127), win32con.WM_SETTEXT, 0, "2025-06-15 14:30:40")
+            custom_dest = root / "gui-custom-time.zip"
+            win32gui.SendMessage(control(105), win32con.WM_SETTEXT, 0, str(custom_dest))
+            click(114)
+            wait_until(lambda: win32gui.IsWindowEnabled(control(114)))
+            assert custom_dest.exists(), win32gui.GetWindowText(control(121))
+            with zipfile.ZipFile(custom_dest) as archive:
+                assert archive.infolist()[0].date_time == (2025, 6, 15, 14, 30, 40)
+            select(126, 3)  # Fixed 1980-01-01
+            assert not win32gui.IsWindowVisible(control(127))
+            fixed_dest = root / "gui-fixed-time.zip"
+            win32gui.SendMessage(control(105), win32con.WM_SETTEXT, 0, str(fixed_dest))
+            click(114)
+            wait_until(lambda: win32gui.IsWindowEnabled(control(114)))
+            assert fixed_dest.exists(), win32gui.GetWindowText(control(121))
+            with zipfile.ZipFile(fixed_dest) as archive:
+                assert archive.infolist()[0].date_time == (1980, 1, 1, 0, 0, 0)
+            select(126, 0)  # Back to source file time
             # Cancellation through the real GUI worker, not a mocked token.
             source.write_bytes(b"a" * (32 * 1024 * 1024))
             cancelled_output = root / "cancelled.zip"

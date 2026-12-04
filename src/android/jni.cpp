@@ -30,6 +30,14 @@ Java_com_henglie_evihcra_Native_text(JNIEnv *env, jobject, jstring key, jstring 
         return env->NewStringUTF("");
     }
 }
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_henglie_evihcra_Native_currentLocalTime(JNIEnv *env, jobject) {
+    try {
+        return java(env, evihcra::current_local_time_string());
+    } catch (...) {
+        return env->NewStringUTF("");
+    }
+}
 extern "C" JNIEXPORT void JNICALL
 Java_com_henglie_evihcra_Native_cancel(JNIEnv *, jobject) {
     cancelled = true;
@@ -37,7 +45,8 @@ Java_com_henglie_evihcra_Native_cancel(JNIEnv *, jobject) {
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_henglie_evihcra_Native_execute(JNIEnv *env, jobject, jobjectArray paths, jstring output,
     jstring format, jstring codec, jstring encryption, jstring password, jdouble target,
-    jboolean maximum, jboolean write, jstring language, jint level) {
+    jboolean maximum, jboolean write, jstring language, jint level,
+    jstring mtimeMode, jstring customMtime) {
     using namespace evihcra;
     std::lock_guard<std::mutex> lock(task_mutex);
     cancelled = false;
@@ -64,6 +73,11 @@ Java_com_henglie_evihcra_Native_execute(JNIEnv *env, jobject, jobjectArray paths
         options.password = utf8(env, password);
         options.target = target;
         options.maximize = maximum;
+        auto mode = utf8(env, mtimeMode);
+        if (!mode.empty())
+            options.mtime_mode = mode;
+        if (options.mtime_mode == "custom")
+            options.custom_mtime = utf8(env, customMtime);
         Control control{&cancelled, {}};
         auto result = write ? create_archive(options, control) : plan_archive(options, control);
         return java(env, plan_json(result, options, write));

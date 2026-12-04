@@ -56,6 +56,11 @@ BOOL is_bloatli(NSString *format) {
     return [format isEqualToString:@"br"] || [format isEqualToString:@"tar.br"];
 }
 
+BOOL supports_mtime(NSString *format) {
+    return ![format isEqualToString:@"zlib"] && ![format isEqualToString:@"xz"] &&
+           ![format isEqualToString:@"bz2"] && ![format isEqualToString:@"br"];
+}
+
 NSString *archiveSize(std::uint64_t count) {
     return [NSByteCountFormatter stringFromByteCount:static_cast<long long>(count)
                                          countStyle:NSByteCountFormatterCountStyleFile];
@@ -85,8 +90,9 @@ struct Job {
     NSPopUpButton *_settings;
     NSMapTable<NSControl *, NSString *> *_labels;
     std::string _language;
-    NSPopUpButton *_format, *_codec, *_level, *_encryption;
-    NSTextField *_ratio, *_name, *_suffix, *_folder, *_fileCount, *_status, *_sizes;
+    NSPopUpButton *_format, *_codec, *_level, *_encryption, *_mtime;
+    NSTextField *_ratio, *_customTime, *_name, *_suffix, *_folder, *_fileCount, *_status, *_sizes;
+    NSGridRow *_customTimeRow;
     NSSecureTextField *_password;
     NSProgressIndicator *_progress;
     NSTimer *_timer;
@@ -215,10 +221,22 @@ struct Job {
     [_codec setAccessibilityLabel:[self tr:"codec_short"]];
     [_level setAccessibilityLabel:[self tr:"bloatli_level"]];
     [_encryption setAccessibilityLabel:[self tr:"encryption_label"]];
+    [_mtime setAccessibilityLabel:[self tr:"mtime_short"]];
+    [_customTime setAccessibilityLabel:[self tr:"mtime_custom_short"]];
     [_ratio setAccessibilityLabel:[self tr:"target_short"]];
     [_password setAccessibilityLabel:[self tr:"password_short"]];
     [_name setAccessibilityLabel:[self tr:"file_name"]];
     _password.placeholderString = [self tr:"password_not_saved"];
+    _customTime.placeholderString = @"YYYY-MM-DD HH:MM:SS";
+    NSString *previousMtime = selection(_mtime);
+    [_mtime removeAllItems];
+    addOption(_mtime, [self tr:"mtime_source"], @"source");
+    addOption(_mtime, [self tr:"mtime_now"], @"now");
+    addOption(_mtime, [self tr:"mtime_custom"], @"custom");
+    addOption(_mtime, [self tr:"mtime_fixed"], @"fixed");
+    NSInteger retainedMtime = previousMtime
+        ? [_mtime.menu indexOfItemWithRepresentedObject:previousMtime] : 0;
+    [_mtime selectItemAtIndex:retainedMtime < 0 ? 0 : retainedMtime];
     [self installMenu];
     [self updateSettingsMenu];
     [self optionsChanged:_format];
@@ -317,6 +335,7 @@ struct Job {
         addOption(_level, [@(level) stringValue], [@(level) stringValue]);
     [_level selectItemAtIndex:11];
     _encryption = [self popup];
+    _mtime = [self popup];
 
     _ratio = [NSTextField textFieldWithString:@"300"];
     _ratio.delegate = self;
@@ -324,6 +343,8 @@ struct Job {
     [_labels setObject:@"maximum" forKey:_maximize];
     _password = [[NSSecureTextField alloc] init];
     _password.delegate = self;
+    _customTime = [NSTextField textFieldWithString:@""];
+    _customTime.delegate = self;
 
     NSGridView *grid = [NSGridView gridViewWithViews:@[
         @[[self fieldLabel:"format_short" heading:NO], _format],
@@ -332,8 +353,11 @@ struct Job {
         @[[self fieldLabel:"target_short" heading:NO], _ratio],
         @[[NSTextField labelWithString:@""], _maximize],
         @[[self fieldLabel:"encryption_label" heading:NO], _encryption],
-        @[[self fieldLabel:"password_short" heading:NO], _password]
+        @[[self fieldLabel:"password_short" heading:NO], _password],
+        @[[self fieldLabel:"mtime_short" heading:NO], _mtime],
+        @[[self fieldLabel:"mtime_custom_short" heading:NO], _customTime]
     ]];
+    _customTimeRow = [grid rowAtIndex:grid.numberOfRows - 1];
     grid.rowSpacing = 10;
     grid.columnSpacing = 12;
     [grid columnAtIndex:1].xPlacement = NSGridCellPlacementFill;
@@ -452,6 +476,8 @@ struct Job {
     BOOL zip = [format isEqualToString:@"zip"];
     BOOL seven = [format isEqualToString:@"7z"];
     BOOL bloatli = is_bloatli(format);
+    BOOL hasMtime = supports_mtime(format);
+    BOOL customTime = hasMtime && [selection(_mtime) isEqualToString:@"custom"];
     _addFiles.enabled = _addFolders.enabled = _browse.enabled = _format.enabled = !busy;
     _maximize.enabled = _name.enabled = _settings.enabled = !busy;
     _clear.enabled = !busy && _inputs.count;
@@ -461,6 +487,9 @@ struct Job {
     _level.enabled = !busy && bloatli;
     _encryption.enabled = !busy && (zip || seven);
     _password.enabled = _encryption.enabled && _encryption.indexOfSelectedItem > 0;
+    _mtime.enabled = !busy && hasMtime;
+    _customTime.enabled = !busy && customTime;
+    _customTimeRow.hidden = !customTime;
     _preview.enabled = _create.enabled = !busy && _inputs.count && _directory;
     _cancel.enabled = busy && !_job->cancelled.load(std::memory_order_relaxed);
     _reveal.enabled = !busy && _lastArchive;
@@ -491,6 +520,9 @@ struct Job {
             _showingBloatli = bloatli;
         }
     }
+    if (sender == _mtime && [selection(_mtime) isEqualToString:@"custom"] &&
+        _customTime.stringValue.length == 0)
+        _customTime.stringValue = string(evihcra::current_local_time_string());
     if (_encryption.indexOfSelectedItem == 0)
         _password.stringValue = @"";
     [self edited];
@@ -635,6 +667,11 @@ struct Job {
     if (bloatli)
         options.bloatli_quality = [selection(_level) intValue];
     options.encryption = selection(_encryption).UTF8String;
+    BOOL hasMtime = supports_mtime(format);
+    NSString *mtimeMode = hasMtime ? selection(_mtime) : @"source";
+    options.mtime_mode = mtimeMode ? mtimeMode.UTF8String : "source";
+    if (options.mtime_mode == "custom")
+        options.custom_mtime = _customTime.stringValue.UTF8String;
     options.maximize = _maximize.state == NSControlStateValueOn;
     if (!options.maximize) {
         NSScanner *number = [NSScanner scannerWithString:_ratio.stringValue];

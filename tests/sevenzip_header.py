@@ -134,6 +134,14 @@ def check_archive(exe, root, options, report):
                     assert mode & 0o170000 == 0o100000, "Unix regular-file mode"
         else:
             assert 21 not in properties, "Attributes are omitted for file-only archives"
+        fixed_mtime = "--mtime" in options and options[options.index("--mtime") + 1] == "fixed"
+        if fixed_mtime:
+            assert 20 not in properties, "MTime is omitted in fixed legacy mode"
+        else:
+            assert 20 in properties, "MTime property is written for non-fixed modes"
+            mt = properties[20]
+            assert mt[:2] == b"\x01\x00", "all mtimes defined, not external"
+            assert len(mt) == 2 + 8 * len(entries), "MTime vector length"
         report.append({"tree": root.name, "options": options, "members": len(entries),
                        "empty_streams": sum(empty_stream)})
     finally:
@@ -177,6 +185,17 @@ def main():
         # Codec choice must not change the FilesInfo contract.
         check_archive(exe, nonempty, ["--codec", "lzma2", "--target", "300"], report)
         check_archive(exe, nonempty, ["--codec", "bzip2", "--maximize"], report)
+        # Fixed mode omits MTime; custom UTC mode encodes the exact Windows FILETIME.
+        check_archive(exe, single, ["--target", "300", "--mtime", "fixed"], report)
+        custom_7z = root / "custom-mtime.7z"
+        res = subprocess.run([str(exe), "create", str(single), "-o", str(custom_7z),
+                              "--format", "7z", "--mtime", "2024-02-29T08:15:30Z", "--json"],
+                             capture_output=True, timeout=60)
+        assert res.returncode == 0, res.stderr.decode("utf-8", "replace")
+        props = files_info(archive_header(custom_7z.read_bytes()),
+                           expected_names(members_of(single)))
+        expected_ft = (1709194530 + 11644473600) * 10000000
+        assert struct.unpack_from("<Q", props[20], 2)[0] == expected_ft, "Exact 7z FILETIME"
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps({"status": "PASS", "cases": report}, indent=2),

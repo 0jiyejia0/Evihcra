@@ -56,6 +56,7 @@ std::string text(const std::string &key, const std::string &language) {
                "  Bloatli (.br / .tar.br): -q, --quality 0..11 (default 11)\n"
                "  decompress FILE.br [-o FILE] | test FILE.br\n"
                "  --encryption none|aes256|zipcrypto\n"
+               "  --mtime source|now|fixed|YYYY-MM-DD[ HH:MM[:SS]]\n"
                "  --ask-password | --password-stdin\n"
                "  --max-blocks N --max-input-mib N --max-output-mib N (0 = ∞)\n"
                "  --json --lang zh|ja|ko|en|fr|ru|ar|tr\n"
@@ -101,6 +102,15 @@ std::string text(const std::string &key, const std::string &language) {
         {"ratio_brief", {"300% = 原始体积的 3 倍", "300% = 3× the original size"}},
         {"password_short", {"密码", "Password"}},
         {"password_not_saved", {"密码不会保存", "Password is not saved"}},
+        {"mtime_short", {"修改时间", "Modified time"}},
+        {"mtime_source", {"源文件时间", "Source file time"}},
+        {"mtime_now", {"当前系统时间", "System time"}},
+        {"mtime_custom", {"自定义时间", "Custom time"}},
+        {"mtime_fixed", {"固定 (1980-01-01)", "Fixed (1980-01-01)"}},
+        {"mtime_custom_short", {"指定时间", "Timestamp"}},
+        {"mtime_invalid",
+         {"修改时间格式无效，请使用 YYYY-MM-DD HH:MM:SS（1980–2099）。",
+          "Invalid modification time; use YYYY-MM-DD HH:MM:SS (1980–2099)."}},
         {"preview_short", {"预估体积", "Preview size"}},
         {"zipcrypto_short", {"ZipCrypto（弱保护）", "ZipCrypto (weak)"}},
         {"estimate", {"体积预估", "Size estimate"}},

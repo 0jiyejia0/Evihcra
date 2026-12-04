@@ -236,6 +236,7 @@ std::vector<Member> read_document(const Options &o, const Control &control) {
             throw Error("link");
     auto size = fs::file_size(path);
     auto modified = fs::last_write_time(path);
+    auto doc_mtime_unix = file_mtime_unix(path);
     if (size < 22)
         throw Error("document_invalid");
     std::ifstream file(path, std::ios::binary);
@@ -329,6 +330,10 @@ std::vector<Member> read_document(const Options &o, const Control &control) {
         m.compressed_size = packed;
         m.expected_crc = static_cast<std::uint32_t>(integer(h, 16, 4));
         m.source_method = static_cast<unsigned>(method);
+        m.source_mtime_unix = doc_mtime_unix;
+        m.source_dos_time = static_cast<std::uint16_t>(integer(h, 12, 2));
+        m.source_dos_date = static_cast<std::uint16_t>(integer(h, 14, 2));
+        m.has_source_dos = true;
         members.push_back(std::move(m));
         cursor = add64(cursor, 46 + name_len + extra_len + integer(h, 32, 2));
         if (cursor > central + central_size)

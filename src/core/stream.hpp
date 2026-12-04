@@ -91,13 +91,15 @@ Checksums stream_lzma2(Source &, std::uint64_t size, const EncodingPlan &, Sink 
 Checksums stream_xz(Source &, std::uint64_t size, const EncodingPlan &, Sink &, const Control &);
 Checksums stream_bzip2(Source &, std::uint64_t size, const EncodingPlan &, Sink &, const Control &);
 // A complete .gz file (single or concatenated RFC 1952 members).
-Checksums stream_gzip(Source &, std::uint64_t size, const EncodingPlan &, Sink &, const Control &);
+Checksums stream_gzip(Source &, std::uint64_t size, const EncodingPlan &, Sink &, const Control &,
+                      std::uint32_t mtime = 0);
 std::unique_ptr<Sink> zip_encrypt_sink(Sink &, const std::string &password,
                                        const std::string &method, std::uint32_t crc,
                                        const Control &);
 std::unique_ptr<Sink> seven_encrypt_sink(Sink &, const std::string &password, Bytes &properties,
                                          const Control &);
 bool linklike(const fs::path &);
+std::int64_t file_mtime_unix(const fs::path &);
 std::vector<Member> read_document(const Options &, const Control &);
 std::unique_ptr<Source> member_source(const Member &, const Control &);
 } // namespace evihcra
