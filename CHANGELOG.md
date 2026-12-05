@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 修复 Issue #14：Windows 切换 DOCX / XLSX / PPTX 时不再反复追加文件后缀；所有界面格式统一识别完整后缀，重复选择、大小写和 TAR 复合后缀均保持正确。
+- 修复 CLI 参数边界：`--` 后的文件名及选项值不再误触发 `--lang` / `--json`；补齐 `.gzip` 后缀自动识别。
+- Office 重编码拒绝不完整的 DEFLATE 哈夫曼树，并校验压缩目录条目的结束位置与 CRC，避免将损坏的文档静默重编码为成功产物。
 - 感谢 @Tpwalk1145 的 PR #12：修复旧版 Windows SDK 在 `NOMINMAX` 下的 GDI+ 编译问题，并在 Windows CI 补充 MSVC 原生 GUI 构建检查。
 - 响应 Issue #11：归档修改时间不再固定为 `1980-01-01`，新增修改时间模式支持——保留源文件时间（默认）、当前系统时间、自定义时间（`YYYY-MM-DD HH:MM:SS`）与固定 `1980-01-01`（确定性兼容模式），覆盖 ZIP / Office OPC / 7z / GZIP / TAR 容器、CLI `--mtime`、Windows / macOS / Android 界面及八语言文案。
 - 修复 7z 目录元数据：目录名不再带尾部 `/`，无数据流的条目写入 EmptyStream，含目录的归档写入 DOS/Unix 属性；py7zr 等读取器可正确还原目录。仅含文件的 7z 产物保持不变。

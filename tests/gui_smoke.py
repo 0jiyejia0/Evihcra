@@ -68,7 +68,7 @@ def main():
             window = wait_until(find_window)
             def controls_ready():
                 try:
-                    return win32gui.GetDlgItem(window, 123)
+                    return win32gui.IsWindowVisible(window) and win32gui.GetDlgItem(window, 105)
                 except Exception:
                     return False
             wait_until(controls_ready)
@@ -85,6 +85,29 @@ def main():
             def select(identifier, value):
                 win32gui.SendMessage(control(identifier), win32con.CB_SETCURSEL, value, 0)
                 win32gui.SendMessage(win32gui.GetParent(control(identifier)), win32con.WM_COMMAND, win32api.MAKELONG(identifier, win32con.CBN_SELCHANGE), control(identifier))
+
+            def edit_text(identifier):
+                buffer = ctypes.create_unicode_buffer(32768)
+                ctypes.windll.user32.SendMessageW(ctypes.c_void_p(control(identifier)),
+                                                 win32con.WM_GETTEXT, len(buffer), buffer)
+                return buffer.value
+
+            # Issue #14: format changes replace one complete suffix and are idempotent,
+            # including Office formats, uppercase names and compound TAR extensions.
+            extensions = ("zip", "7z", "gz", "zlib", "xz", "tar.gz", "tar.xz",
+                          "tar.zlib", "docx", "xlsx", "pptx", "br", "tar.br")
+            suffix_changes = 0
+            for old in (*extensions, "gzip"):
+                for index, extension in enumerate(extensions):
+                    before = root / "folder.docx" / ("report.v1." + old.upper())
+                    expected = before.parent / ("report.v1." + extension)
+                    win32gui.SendMessage(control(105), win32con.WM_SETTEXT, 0, str(before))
+                    for _ in range(2):
+                        select(107, index)
+                        actual = edit_text(105)
+                        assert actual == str(expected), (before, extension, actual, expected)
+                        suffix_changes += 1
+            select(107, 0)
 
             win32gui.SendMessage(window, win32con.WM_COMMAND, 320, 0)  # Language = zh
             win32gui.SendMessage(window, win32con.WM_COMMAND, 311, 0)  # Theme = light
@@ -294,6 +317,8 @@ def main():
             process.wait(timeout=10)
             assert process.returncode == 0
         report = {"status": "PASS", "exe_sha256": hashlib.sha256(args.exe.read_bytes()).hexdigest(), "checks": ["native report list", "compact window without page scrolling", "actual GUI preview", "actual GUI creation + independent ZIP decode", "zh/en via settings commands", "light/dark", "conditional codec/password controls", "encrypted controls fit default window", "actual settings popup + submenu structure", "native combo key selection", "encrypted preview to create + independent 7-Zip test", "Tab focus traversal", "worker cancellation", "recovery after cancellation", "short-window panel scrolling", "empty-input action state", "clean exit"], "limits": "Automated GUI smoke only; manual menu mouse selection, DPI, accessibility and visual acceptance remain open."}
+        report["checks"].append("Office and compound suffix replacement / repeated selection")
+        report["suffix_changes"] = suffix_changes
         (args.evidence / "gui-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps(report))
     finally:

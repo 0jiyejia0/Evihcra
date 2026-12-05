@@ -65,7 +65,7 @@ std::string infer(const fs::path &p) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     for (auto suffix : {"tar.zlib", "tar.gz", "tar.xz", "tar.bz2", "tar.br", "zip", "7z", "zlib",
-                        "xz", "bz2", "br", "gz", "docx", "xlsx", "pptx"}) {
+                        "xz", "bz2", "br", "gz", "gzip", "docx", "xlsx", "pptx"}) {
         std::string ext = "." + std::string(suffix);
         if (s.size() >= ext.size() && s.compare(s.size() - ext.size(), ext.size(), ext) == 0)
             return std::string(suffix) == "gz" ? "gzip" : suffix;
@@ -196,13 +196,24 @@ int run(const std::vector<std::string> &args) {
     if (lang.empty())
         lang = "en";
     bool json = false;
-    for (std::size_t i = 1; i < args.size(); ++i) {
-        if (args[i] == "--json")
-            json = true;
-        if (args[i] == "--lang" && i + 1 < args.size())
-            lang = args[i + 1];
-    }
     try {
+        // Resolve presentation options before parsing so errors use the requested
+        // language/JSON mode, while respecting option values and the -- boundary.
+        const std::vector<std::string> valued_options{
+            "-o", "--output", "--format", "--quality", "-q", "--level", "--codec",
+            "--target", "--tolerance", "--max-blocks", "--max-input-mib", "--max-output-mib",
+            "--encryption", "--mtime", "--lang"};
+        for (std::size_t i = 2; i < args.size() && args[i] != "--"; ++i) {
+            const auto &option = args[i];
+            if (option == "--json")
+                json = true;
+            else if (std::find(valued_options.begin(), valued_options.end(), option) !=
+                     valued_options.end() && i + 1 < args.size()) {
+                if (option == "--lang")
+                    lang = args[i + 1];
+                ++i;
+            }
+        }
         if (!supported_language(lang))
             throw Error("argument", "--lang");
         if (args.size() == 1 || args[1] == "--help" || args[1] == "help") {

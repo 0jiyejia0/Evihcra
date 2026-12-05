@@ -168,6 +168,22 @@ std::string selected_mtime_mode() {
 std::wstring format_extension(const std::string &f) {
     return wide(f == "gzip" ? "gz" : f);
 }
+fs::path output_for_format(const fs::path &path, const std::string &format) {
+    auto name = path.filename().wstring();
+    std::size_t matched = 0;
+    auto match = [&](const std::wstring &suffix) {
+        if (suffix.size() > matched && name.size() >= suffix.size() &&
+            _wcsicmp(name.c_str() + name.size() - suffix.size(), suffix.c_str()) == 0)
+            matched = suffix.size();
+    };
+    // Use the format list itself so new formats cannot silently accumulate suffixes.
+    // Match the longest extension first: .tar.gz is one suffix, not just .gz.
+    for (const auto &supported : formats)
+        match(L"." + format_extension(supported));
+    match(L".gzip");
+    name.resize(name.size() - matched);
+    return path.parent_path() / (name + L"." + format_extension(format));
+}
 std::wstring readable_size(std::uint64_t n) {
     if (n < 1024)
         return std::to_wstring(n) + L" B";
@@ -1362,23 +1378,8 @@ LRESULT CALLBACK window_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             }
             if (id == Format) {
                 auto current = value(Output);
-                if (!current.empty()) {
-                    fs::path p(current);
-                    auto name = p.filename().wstring();
-                    for (const wchar_t *suffix :
-                         {L".tar.zlib", L".tar.gz", L".tar.xz", L".tar.br", L".zip", L".7z",
-                          L".gzip", L".zlib", L".xz", L".gz", L".br"}) {
-                        auto n = wcslen(suffix);
-                        if (name.size() >= n &&
-                            _wcsicmp(name.c_str() + name.size() - n, suffix) == 0) {
-                            name.resize(name.size() - n);
-                            break;
-                        }
-                    }
-                    auto f = selected_format();
-                    name += L"." + format_extension(f);
-                    set(Output, (p.parent_path() / name).wstring());
-                }
+                if (!current.empty())
+                    set(Output, output_for_format(fs::path(current), selected_format()).wstring());
                 if (selected_format() != "zip" && selected_format() != "7z")
                     SendMessageW(app.c.at(Encryption), CB_SETCURSEL, 0, 0);
                 bool bloatli = selected_bloatli();

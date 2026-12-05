@@ -26,7 +26,7 @@ Bytes read_at(std::ifstream &file, std::uint64_t offset, std::size_t n, std::uin
 struct Tree {
     std::array<unsigned, 16> count{};
     std::vector<unsigned> symbols;
-    void build(const std::vector<unsigned> &lengths) {
+    void build(const std::vector<unsigned> &lengths, bool code_lengths = false) {
         count.fill(0);
         symbols.clear();
         for (auto n : lengths) {
@@ -43,6 +43,12 @@ struct Tree {
                 if (lengths[i] == n)
                     symbols.push_back(i);
         }
+        // RFC 1951 permits a single one-bit code, and an empty distance tree
+        // for literal-only blocks. Other incomplete trees are malformed;
+        // the code-length alphabet must always describe a complete tree.
+        if (left && (code_lengths ||
+                     (!symbols.empty() && (symbols.size() != 1 || count[1] != 1))))
+            throw Error("document_invalid");
     }
 };
 class ZipSource final : public Source {
@@ -147,7 +153,7 @@ class ZipSource final : public Source {
             for (unsigned i = 0; i < nc; ++i)
                 meta[order[i]] = bits(3);
             Tree code;
-            code.build(meta);
+            code.build(meta, true);
             while (lens.size() < nl + nd) {
                 auto s = symbol(code);
                 if (s < 16) {

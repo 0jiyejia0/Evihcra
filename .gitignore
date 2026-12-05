@@ -70,6 +70,7 @@
 !/tests/macos_gui_tests.mm
 !/tests/package_check.py
 !/tests/regression_011.py
+!/tests/regressions.py
 !/tests/sevenzip_header.py
 !/tests/streaming_limits.py
 !/third_party/checksums.json

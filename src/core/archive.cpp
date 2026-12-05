@@ -862,6 +862,13 @@ void make_zip(AtomicOutput &output, const Plan &p, const Options &o, const Contr
     for (std::size_t i = 0; i < p.members.size(); ++i) {
         control.check();
         const auto &m = p.members[i];
+        if (m.directory && m.zip_source) {
+            // A directory may contain a compressed empty stream. Validate its
+            // termination and CRC before replacing it with a stored empty entry.
+            auto source = member_source(m, control);
+            NullSink discard;
+            stream_copy(*source, 0, discard, control);
+        }
         auto e = zip_entry(m, p.streams[i], o, output.position());
         std::uint32_t prior_crc = 0;
         if (e.encrypted && o.encryption == "zipcrypto") {
