@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增按目标文件大小生成归档支持：核心 API 增加 `Options::target_size`、`Options::size_tolerance`、`Plan::size_error` 与 `parse_byte_size()`（支持无单位/`B`、十进制 `KB`–`TB` 及二进制 `K`/`KiB`–`T`/`TiB`）；CLI 新增 `--target-size` 与 `--size-tolerance` 参数并在 JSON 输出 `target_bytes` / `error_bytes`；同步 macOS（AppKit）、Windows（Win32）与 Android（Compose + JNI）界面的目标单位切换控件及八语言文案。
 - 修复 Issue #14：Windows 切换 DOCX / XLSX / PPTX 时不再反复追加文件后缀；所有界面格式统一识别完整后缀，重复选择、大小写和 TAR 复合后缀均保持正确。
 - 修复 CLI 参数边界：`--` 后的文件名及选项值不再误触发 `--lang` / `--json`；补齐 `.gzip` 后缀自动识别。
 - Office 重编码拒绝不完整的 DEFLATE 哈夫曼树，并校验压缩目录条目的结束位置与 CRC，避免将损坏的文档静默重编码为成功产物。

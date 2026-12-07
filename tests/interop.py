@@ -429,6 +429,26 @@ def main():
         strict = cli("create", [source], root / "strict.zip", "--target", str(exact_ratio), "--tolerance", "0")
         assert strict["error_percentage_points"] == 0
         cases.append({"case": "strict-tolerance/success"})
+
+        inputs = [root / "large.bin", root / "other.bin"]
+        inputs[0].write_bytes(bytes(range(256)) * 16)
+        inputs[1].write_bytes(b"other data" * 173)
+        sized_7z = root / "target-size.7z"
+        size_options = ("--codec", "lzma2", "--target-size=12KiB", "--size-tolerance", "1B")
+        sized_plan = cli("plan", inputs, sized_7z, *size_options)
+        assert sized_plan["written"] is False and not sized_7z.exists()
+        sized_result = cli("create", inputs, sized_7z, *size_options)
+        assert sized_result == {**sized_plan, "written": True}
+        assert sized_result["target_percent"] is None and sized_result["error_percentage_points"] is None
+        assert sized_result["archive_bytes"] == sized_7z.stat().st_size
+        assert sized_result["target_bytes"] == 12288
+        assert sized_result["error_bytes"] == sized_7z.stat().st_size - 12288
+        assert abs(sized_result["error_bytes"]) <= 1
+        extracted = unpack7(sized_7z)
+        assert sorted(p.name for p in extracted.iterdir()) == sorted(p.name for p in inputs)
+        assert all((extracted / p.name).read_bytes() == p.read_bytes() for p in inputs)
+        cases.append({"case": "byte-target/7z/lzma2/multi-file"})
+
         target = root / "must-not-exist.zip"
         cli("create", [source], target, "--target", "1000000", "--tolerance", "0", error="tolerance")
         assert not target.exists()

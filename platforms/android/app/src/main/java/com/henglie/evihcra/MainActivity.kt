@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -58,6 +59,9 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
     var level by mutableStateOf(11)
     var encryption by mutableStateOf("none")
     var target by mutableStateOf("300")
+    var targetUnit by mutableStateOf("%")
+    private var savedRatio = "300"
+    private var savedSize = "10"
     var maximum by mutableStateOf(false)
     private var inactiveMaximum = true
     var password by mutableStateOf("")
@@ -71,6 +75,20 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
     // Bloatli is the project's Brotli codec; only .br and .tar.br carry a level.
     fun bloatli() = format == "br" || format == "tar.br"
     fun hasMtime() = format !in listOf("zlib", "xz", "bz2", "br")
+    fun usingSize() = targetUnit != "%"
+    fun chooseTargetUnit(next: String) {
+        if ((next != "%") != usingSize()) {
+            if (next != "%") {
+                savedRatio = target
+                target = savedSize
+            } else {
+                savedSize = target
+                target = savedRatio
+            }
+        }
+        targetUnit = next
+        result = null
+    }
     fun chooseFormat(next: String) {
         if (bloatli() != (next == "br" || next == "tar.br")) {
             val previous = maximum
@@ -147,8 +165,32 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
     }
     fun run(write: Boolean) {
         if (busy) return
-        val ratio = if (maximum) 300.0 else target.toDoubleOrNull()
-        if (ratio == null || !ratio.isFinite() || ratio <= 0) { message = t("number"); return }
+        val ratio: Double
+        val targetBytes: Long
+        if (maximum) {
+            ratio = 300.0
+            targetBytes = 0L
+        } else if (usingSize()) {
+            val parsed = Native.parseByteSize(target.trim() + targetUnit)
+            if (parsed == -2L) {
+                message = t("size_overflow")
+                return
+            }
+            if (parsed <= 0L) {
+                message = t("number")
+                return
+            }
+            ratio = 300.0
+            targetBytes = parsed
+        } else {
+            val parsed = target.toDoubleOrNull()
+            if (parsed == null || !parsed.isFinite() || parsed <= 0) {
+                message = t("number")
+                return
+            }
+            ratio = parsed
+            targetBytes = 0L
+        }
         cancelled.set(false)
         busy = true; message = t("working"); result = null
         val output = File(directory, "archive-${UUID.randomUUID()}.$format")
@@ -160,7 +202,7 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
                         format, if (format == "7z") codec else if (bloatli()) "bloatli" else "deflate",
                         encryption, password, ratio, maximum, write, language, level,
                         if (hasMtime()) mtimeMode else "source",
-                        if (hasMtime() && mtimeMode == "custom") customMtime else "")
+                        if (hasMtime() && mtimeMode == "custom") customMtime else "", targetBytes)
                 }
                 val json = JSONObject(response)
                 result = json
@@ -246,10 +288,28 @@ class MainActivity : ComponentActivity() {
                     if (vm.bloatli()) Choice(vm.t("bloatli_level"), vm.level.toString(),
                         (0..11).map { it.toString() to it.toString() }, !vm.busy) {
                             vm.level = it.toIntOrNull() ?: 11; vm.result = null }
-                    OutlinedTextField(vm.target, { vm.target = it }, label = { Text(vm.t("target_label")) },
-                        singleLine = true, enabled = !vm.busy && !vm.maximum, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(vm.target, { vm.target = it; vm.result = null },
+                            label = { Text(vm.t(if (vm.usingSize()) "target_size_label" else "target_label")) },
+                            singleLine = true, enabled = !vm.busy && !vm.maximum, modifier = Modifier.weight(1f))
+                        var unitsOpen by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { unitsOpen = true }, enabled = !vm.busy && !vm.maximum) {
+                                Text(vm.targetUnit)
+                            }
+                            DropdownMenu(expanded = unitsOpen, onDismissRequest = { unitsOpen = false }) {
+                                for (unit in listOf("%", "B", "KiB", "MiB", "GiB", "KB", "MB", "GB")) {
+                                    DropdownMenuItem(text = { Text(unit) }, onClick = {
+                                        vm.chooseTargetUnit(unit)
+                                        unitsOpen = false
+                                    })
+                                }
+                            }
+                        }
+                    }
                     Row { Checkbox(vm.maximum, { vm.maximum = it }, enabled = !vm.busy); Text(vm.t("maximum")) }
-                    Text(vm.t("ratio_brief"))
+                    Text(vm.t(if (vm.usingSize()) "size_brief" else "ratio_brief"))
                     if (vm.format in listOf("zip", "7z")) Choice(vm.t("encryption_label"), vm.encryption,
                         (if (vm.format == "zip") listOf("none", "aes256", "zipcrypto") else listOf("none", "aes256"))
                             .map { it to if (it == "none") vm.t("none") else it }, !vm.busy) { vm.encryption = it; vm.password = "" }
@@ -279,7 +339,13 @@ class MainActivity : ComponentActivity() {
                     vm.result?.takeIf { it.optBoolean("ok") }?.let { result ->
                         Text("${vm.t("original_short")}: ${result.getLong("source_bytes")} B")
                         Text("${vm.t("archive_size")}: ${result.getLong("archive_bytes")} B")
-                        Text("${vm.t("actual_ratio")}: ${result.opt("ratio_percent") ?: "—"}%")
+                        val ratio = if (result.isNull("ratio_percent")) vm.t("not_applicable")
+                            else "${result.get("ratio_percent")}%"
+                        Text("${vm.t("actual_ratio")}: $ratio")
+                        if (!result.isNull("error_bytes")) {
+                            val diff = result.getLong("error_bytes")
+                            Text("${vm.t("difference")}: ${if (diff >= 0) "+" else ""}$diff B")
+                        }
                     }
                     TextButton(onClick = { vm.message = vm.t("ui_help") }) { Text(vm.t("help_menu")) }
                 }

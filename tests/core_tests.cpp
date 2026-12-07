@@ -9,8 +9,37 @@ void check(bool value, const char *message) {
     if (!value)
         throw std::runtime_error(message);
 }
+template <typename Action>
+void check_error(Action action, const char *key, const char *message) {
+    try {
+        action();
+    } catch (const Error &error) {
+        check(error.key == key, message);
+        return;
+    }
+    check(false, message);
+}
 int main() {
     try {
+        const std::pair<const char *, std::uint64_t> byte_sizes[] = {
+            {"42", 42}, {"42B", 42}, {"1kb", 1000}, {"2MB", 2000000},
+            {"3Gb", 3000000000}, {"4TB", 4000000000000}, {"1K", 1ull << 10},
+            {"1KiB", 1ull << 10}, {"1M", 1ull << 20}, {"1MiB", 1ull << 20},
+            {"1G", 1ull << 30}, {"1GiB", 1ull << 30}, {"1T", 1ull << 40},
+            {"1TiB", 1ull << 40}, {" \t1.5\v kIb\r\n\f", 1536}, {"0.5MiB", 524288},
+            {"10.5MiB", 11010048}, {".5 kB", 500}, {"0.0005KB", 1},
+            {"0.00048828125KiB", 1}, {"0.00048828124999999999999999KiB", 0},
+            {"0.9999KB", 1000}, {"0", 0}, {"0.0MB", 0}, {"9223372036854775807B", INT64_MAX},
+            {"9223372.036854775807TB", INT64_MAX}};
+        for (const auto &[input, bytes] : byte_sizes)
+            check(parse_byte_size(input, bytes == 0) == bytes, input);
+        for (const char *input : {"", " \t", "0", "0.0004KB", "-1KiB", "+1KiB", "1e3",
+                                  "10.5B", "10.0", "1.MB", ".MiB", "MB", "1XB", "1ki b",
+                                  "1.2.3MB", "1 2MB"})
+            check_error([&] { parse_byte_size(input); }, "number", input);
+        for (const char *input : {"9223372036854775808", "18446744073709551616B", "9223373TB",
+                                  "18446744073709551615KiB", "9223372.0368547758075TB"})
+            check_error([&] { parse_byte_size(input); }, "size_overflow", input);
         Bytes sample{'1', '2', '3', '4', '5', '6', '7', '8', '9'};
         check(crc32(sample) == 0xcbf43926, "CRC32 standard check value");
         // System language detection: primary subtag wins, unknown defaults to English.
@@ -206,6 +235,64 @@ int main() {
               "Cancellation removes partially written archive");
         for (const auto &item : fs::directory_iterator(directory))
             check(item.path() == source, "Cancellation leaves no temporary output");
+        Options by_size;
+        by_size.inputs = {source};
+        by_size.output = directory / "target.zip";
+        by_size.target_size = parse_byte_size("1MiB");
+        by_size.size_tolerance = 0;
+        const auto preview = plan_archive(by_size);
+        check(preview.archive_size == *by_size.target_size && preview.size_error == 0 &&
+                  preview.ratio == static_cast<double>(preview.archive_size) * 100 / preview.source_size &&
+                  !fs::exists(by_size.output),
+              "Byte-size ZIP plan hits the target without writing");
+        const auto written = create_archive(by_size);
+        check(written.archive_size == preview.archive_size && written.size_error == 0 &&
+                  fs::file_size(by_size.output) == preview.archive_size,
+              "Byte-size ZIP creation matches its plan");
+
+        by_size.output = directory / "strict-size.zip";
+        by_size.target_size = 1;
+        check_error([&] { create_archive(by_size); }, "tolerance", "Reject impossible byte target");
+        check(!fs::exists(by_size.output), "Byte tolerance failure leaves no output");
+        by_size.size_tolerance = -1;
+        check(plan_archive(by_size).size_error > 0, "A low byte target yields a positive error");
+        by_size.target_size = INT64_MAX;
+        const auto high = plan_archive(by_size);
+        check(high.size_error == static_cast<std::int64_t>(high.archive_size) - INT64_MAX,
+              "An unreachable high byte target yields an exact negative error");
+        by_size.target_size = parse_byte_size("2MiB");
+        by_size.max_output = 1024 * 1024;
+        check_error([&] { plan_archive(by_size); }, "output_budget", "Byte targets respect output limits");
+        by_size.max_output = 0;
+
+        by_size.target_size = 0;
+        check_error([&] { plan_archive(by_size); }, "number", "Reject a zero byte target");
+        by_size.target_size = static_cast<std::uint64_t>(INT64_MAX) + 1;
+        check_error([&] { plan_archive(by_size); }, "size_overflow", "Reject an oversized byte target");
+        by_size.target_size = parse_byte_size("1MiB");
+        by_size.maximize = true;
+        check_error([&] { plan_archive(by_size); }, "number", "Reject byte target with maximize");
+        by_size.maximize = false;
+        by_size.pure = true;
+        check_error([&] { plan_archive(by_size); }, "number", "Reject byte target with pure");
+        by_size.pure = false;
+        by_size.tolerance = 0;
+        check_error([&] { plan_archive(by_size); }, "number", "Reject byte target with ratio tolerance");
+        by_size.tolerance = -1;
+        by_size.size_tolerance = -2;
+        check_error([&] { plan_archive(by_size); }, "number", "Reject byte tolerance below -1");
+        by_size.target_size.reset();
+        by_size.size_tolerance = 0;
+        check_error([&] { plan_archive(by_size); }, "number", "Byte tolerance requires a byte target");
+
+        const auto large_source = directory / "zip64.bin";
+        std::ofstream(large_source, std::ios::binary).close();
+        fs::resize_file(large_source, 16 * 1024 * 1024);
+        by_size.inputs = {large_source};
+        by_size.target_size = 4294968320ull;
+        const auto zip64 = plan_archive(by_size);
+        check(zip64.uses_zip64 && zip64.archive_size == *by_size.target_size && zip64.size_error == 0,
+              "Byte-size plan includes the ZIP64 overhead");
         // A document's ratio denominator is the original ZIP file size, whereas
         // progress must count the decoded part bytes actually being processed.
         auto parts = directory / "parts";

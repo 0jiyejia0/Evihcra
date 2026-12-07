@@ -66,12 +66,23 @@ int main(int argc, char **argv) {
             NSButton *maximize = field<NSButton *>(app, @"_maximize");
             NSTextField *name = field<NSTextField *>(app, @"_name");
             NSTextField *status = field<NSTextField *>(app, @"_status");
+            NSTextField *ratio = field<NSTextField *>(app, @"_ratio");
+            NSTextField *targetNote = field<NSTextField *>(app, @"_targetNote");
+            NSTextField *sizes = field<NSTextField *>(app, @"_sizes");
             NSSecureTextField *password = field<NSSecureTextField *>(app, @"_password");
             NSProgressIndicator *progress = field<NSProgressIndicator *>(app, @"_progress");
             NSPopUpButton *encryption = field<NSPopUpButton *>(app, @"_encryption");
             NSPopUpButton *format = field<NSPopUpButton *>(app, @"_format");
+            NSPopUpButton *targetUnit = field<NSPopUpButton *>(app, @"_targetUnit");
             NSTableView *table = field<NSTableView *>(app, @"_table");
             require(window.visible && !create.enabled, "Empty native window disables creation");
+            require([selection(targetUnit) isEqualToString:@"%"], "Target defaults to percentage");
+            maximize.state = NSControlStateValueOn;
+            [app optionsChanged:maximize];
+            require(!ratio.enabled && !targetUnit.enabled, "Maximize disables target controls");
+            maximize.state = NSControlStateValueOff;
+            [app optionsChanged:maximize];
+            require(ratio.enabled && targetUnit.enabled, "Turning maximize off enables target controls");
 
             NSURL *input = [NSURL fileURLWithPath:string(evihcra::utf8(source))];
             EvihcraTestDrop *drop = [[EvihcraTestDrop alloc] init];
@@ -117,6 +128,50 @@ int main(int argc, char **argv) {
             require(evihcra::fs::exists(root / "plain.zip") &&
                         [status.stringValue isEqualToString:@"Created"], "Native create succeeds");
             require(field<NSButton *>(app, @"_reveal").enabled, "Finder reveal is enabled after create");
+
+            [targetUnit selectItemWithTitle:@"KiB"];
+            [app optionsChanged:targetUnit];
+            require([ratio.stringValue isEqualToString:@"10"] &&
+                        [targetNote.stringValue isEqualToString:localized("en", "size_brief")],
+                    "Selecting KiB shows the default size and its note");
+            NSMenuItem *french = [[NSMenuItem alloc] init];
+            french.representedObject = @"fr";
+            [app changeLanguage:french];
+            require([targetNote.stringValue isEqualToString:localized("fr", "size_brief")] &&
+                        [ratio.accessibilityLabel isEqualToString:localized("fr", "target_size_label")] &&
+                        [targetUnit.accessibilityLabel isEqualToString:localized("fr", "target_unit")],
+                    "Language changes localize the active size note and accessibility labels");
+            [app changeLanguage:english];
+
+            ratio.stringValue = @"0";
+            [app start:preview];
+            require(progress.hidden && !cancel.enabled &&
+                        [status.stringValue isEqualToString:localized("en", "number")],
+                    "Zero target size fails synchronously");
+
+            ratio.stringValue = @"200";
+            name.stringValue = @"target-size";
+            auto targetArchive = root / "target-size.zip";
+            [app start:preview];
+            require(!progress.hidden && !targetUnit.enabled, "An active preview disables the target unit");
+            waitFor([&] { return progress.hidden; });
+            require(!evihcra::fs::exists(targetArchive) && [sizes.stringValue containsString:@"+0 B"],
+                    "Target-size preview reports zero difference without writing an archive");
+            [app start:create];
+            waitFor([&] { return progress.hidden; });
+            require(evihcra::fs::exists(targetArchive) && evihcra::fs::file_size(targetArchive) == 204800 &&
+                        [status.stringValue isEqualToString:@"Created"], "Native create reaches the exact byte target");
+
+            [targetUnit selectItemWithTitle:@"%"];
+            [app optionsChanged:targetUnit];
+            require([ratio.stringValue isEqualToString:@"300"] &&
+                        [targetNote.stringValue isEqualToString:localized("en", "ratio_brief")],
+                    "Selecting percentage restores the ratio and its note");
+            [targetUnit selectItemWithTitle:@"MB"];
+            [app optionsChanged:targetUnit];
+            require([ratio.stringValue isEqualToString:@"200"], "Returning to size mode restores the saved value");
+            [targetUnit selectItemWithTitle:@"%"];
+            [app optionsChanged:targetUnit];
 
             NSPopUpButton *level = field<NSPopUpButton *>(app, @"_level");
             auto previousMaximum = maximize.state;
@@ -216,7 +271,8 @@ int main(int argc, char **argv) {
             report << "{\"status\":\"PASS\",\"checks\":[\"native controls\",\"drop delegate\","
                       "\"duplicate input\",\"eight locales and RTL\",\"edit menu\",\"preview\","
                       "\"ZIP create\",\"encrypted preview/create\",\"error password cleanup\","
-                      "\"determinate progress\",\"cancel partial write\",\"close during task\"],"
+                      "\"determinate progress\",\"cancel partial write\",\"close during task\","
+                      "\"target size controls\",\"target size validation\",\"target size preview/create\"],"
                       "\"limits\":\"Automated delegate/control checks; no physical Finder drag or manual visual acceptance.\"}\n";
             require(report.good(), "GUI report is writable");
             std::cout << "Native AppKit workflow checks passed\n";

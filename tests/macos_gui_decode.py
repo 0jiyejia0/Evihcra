@@ -18,6 +18,12 @@ def main():
         assert archive.read(source.name) == source.read_bytes()
         assert archive.infolist()[0].date_time[0] >= 2024
         assert archive.testzip() is None
+    target_archive = args.fixtures / 'target-size.zip'
+    assert target_archive.is_file() and target_archive.stat().st_size == 204800
+    with zipfile.ZipFile(target_archive) as archive:
+        assert archive.namelist() == [source.name]
+        assert archive.read(source.name) == source.read_bytes()
+        assert archive.testzip() is None
     with zipfile.ZipFile(args.fixtures / 'custom-mtime.zip') as archive:
         assert archive.namelist() == [source.name]
         assert archive.read(source.name) == source.read_bytes()
@@ -35,9 +41,10 @@ def main():
     assert not (args.fixtures / 'close-during-task.zip').exists()
     report = args.fixtures / 'gui-report.json'
     value = json.loads(report.read_text(encoding='utf-8'))
-    value['checks'] += ['independent ZIP decode', 'independent 7-Zip AES extraction']
+    value['checks'] += ['independent ZIP decode', 'independent target size ZIP decode',
+                        'independent 7-Zip AES extraction']
     value['archive_hashes'] = {name: hashlib.sha256((args.fixtures / name).read_bytes()).hexdigest()
-                               for name in ('plain.zip', 'encrypted.zip')}
+                               for name in ('plain.zip', 'encrypted.zip', 'target-size.zip')}
     report.write_text(json.dumps(value, indent=2), encoding='utf-8')
     print(json.dumps({'status': 'PASS', 'checks': len(value['checks'])}))
 

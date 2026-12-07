@@ -34,7 +34,7 @@ Use it to study encoding overhead, make archive test fixtures, or just drop in a
 
 1. Open **Evihcra.exe**.
 2. Use Add files / Add folder, or drop items into the window.
-3. Choose the format, target ratio and encryption on the right.
+3. Choose the format, target (`%` ratio or target size in `B` / `KiB` / `MiB` / `GiB` / `KB` / `MB` / `GB`) and encryption on the right.
 4. Choose an output filename that does not exist.
 5. Select **Preview size** and review the original size, archive size and actual ratio.
 6. Select **Create archive**, then extract it with your usual archive tool.
@@ -136,6 +136,7 @@ Run these commands from the application directory:
 .\Evihcra.exe plan "documents" -o "documents.zip" --target 300 --json
 .\Evihcra.exe create "documents" -o "documents.zip" --target 300
 .\Evihcra.exe create "data.bin" -o "data.gz" --target 300 --tolerance 0.1
+.\Evihcra.exe create "documents" -o "documents-10MiB.zip" --target-size 10MiB --size-tolerance 0
 .\Evihcra.exe create "documents" -o "documents.7z" --encryption aes256 --ask-password
 .\Evihcra.exe create "data.bin" -o "maximum.zip" --maximize
 .\Evihcra.exe create "original.docx" -o "larger.docx" --target 300

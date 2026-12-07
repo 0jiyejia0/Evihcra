@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -36,6 +37,10 @@ struct Options {
     // (system time), "custom" (parse custom_mtime), or "fixed" (1980-01-01 / 0).
     std::string mtime_mode = "source";
     std::string custom_mtime;
+    // Target output archive size in bytes; mutually exclusive with target,
+    // maximize and pure. Negative size_tolerance means nearest representable.
+    std::optional<std::uint64_t> target_size;
+    std::int64_t size_tolerance = -1;
 };
 struct Member {
     fs::path path;
@@ -86,6 +91,7 @@ struct Plan {
     bool uses_zip64 = false;
     bool repacked_document = false;
     std::int64_t archive_mtime_unix = 0;
+    std::int64_t size_error = 0; // signed archive_size - *target_size when targeting size
 };
 struct Control {
     std::atomic_bool *cancelled = nullptr;
@@ -101,6 +107,8 @@ DecodeResult decode_bloatli(const fs::path &input, const fs::path &output = {},
                             std::uint64_t max_output = 0);
 Plan plan_archive(const Options &, const Control & = {});
 Plan create_archive(const Options &, const Control & = {});
+// Parse an unsigned byte count with optional SI (KB..TB) or IEC (K/KiB..T/TiB) suffix.
+std::uint64_t parse_byte_size(const std::string &text, bool allow_zero = false);
 std::uint32_t crc32(const Bytes &);
 std::uint32_t adler32(const Bytes &);
 // wide=false keeps to the 0.1.1 templates (no fat headers, no LZMA-coded chunks).

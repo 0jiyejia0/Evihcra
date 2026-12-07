@@ -19,6 +19,9 @@ class CoreInteropTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir.canonicalFile, "native-interop").apply { mkdirs() }
         try {
+            assertEquals(204800L, Native.parseByteSize("200KiB"))
+            assertEquals(-1L, Native.parseByteSize("0"))
+            assertEquals(-2L, Native.parseByteSize("9223373TB"))
             val input = File(root, "测试 😀.bin")
             val original = ByteArray(65537) { (it % 251).toByte() }
             input.writeBytes(original)
@@ -36,6 +39,19 @@ class CoreInteropTest {
                     }
                     assertArrayEquals(original, restored)
                 }
+            }
+            val targetOutput = File(root, "target-size.zip")
+            val targetJson = JSONObject(Native.execute(arrayOf(input.path), targetOutput.path, "zip",
+                "deflate", "none", "", 300.0, false, true, "en", targetBytes = 204800L))
+            assertTrue(targetJson.toString(), targetJson.getBoolean("ok"))
+            assertEquals(204800L, targetJson.getLong("target_bytes"))
+            assertEquals(204800L, targetJson.getLong("archive_bytes"))
+            assertEquals(0L, targetJson.getLong("error_bytes"))
+            assertTrue(targetJson.isNull("target_percent"))
+            assertEquals(204800L, targetOutput.length())
+            ZipFile(targetOutput).use { zip ->
+                val restored = zip.getInputStream(zip.entries().nextElement()).use { it.readBytes() }
+                assertArrayEquals(original, restored)
             }
             val byteValues = File(root, "alphabet.bin").apply { writeBytes(ByteArray(256) { it.toByte() }) }
             for ((level, size) in listOf(8 to 160545L, 9 to 191556L, 10 to 245729L, 11 to 246004L)) {

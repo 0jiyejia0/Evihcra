@@ -35,7 +35,7 @@
 
 1. 打开 **Evihcra.exe**。
 2. 点“添加文件”或“添加文件夹”，也可以直接拖入窗口。
-3. 在右侧选择格式、目标比例和密码保护方式。
+3. 在右侧选择格式、目标（支持按 `%` 比例或按 `B` / `KiB` / `MiB` / `GiB` / `KB` / `MB` / `GB` 目标体积）和密码保护方式。
 4. 在底部选择一个尚不存在的输出文件。
 5. 点 **“预估体积”**，查看原始大小、产物大小和实际比例。
 6. 点 **“生成不压缩包”**，完成后打开输出目录，用普通解压软件解压。
@@ -152,6 +152,9 @@ macOS 使用 AppKit 原生 `.app`，Intel / Apple Silicon 共用 Universal 包�
 
 # 比例误差最多 0.1 个百分点
 .\Evihcra.exe create "data.bin" -o "data.gz" --target 300 --tolerance 0.1
+
+# 按目标体积生成归档（支持 B / KB..TB / KiB..TiB），误差上限 0 字节
+.\Evihcra.exe create "资料" -o "资料-10MiB.zip" --target-size 10MiB --size-tolerance 0
 
 # 7z 加密，密码交互输入
 .\Evihcra.exe create "资料" -o "资料.7z" --encryption aes256 --ask-password

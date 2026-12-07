@@ -51,7 +51,7 @@ std::string text(const std::string &key, const std::string &language) {
         std::string intro = text("help_intro", language);
         return intro + "\n\nEvihcra <create|plan> INPUT... -o OUTPUT\n"
                "  --format zip|7z|gzip|zlib|xz|bz2|tar.bz2|br|tar.br|tar.gz|tar.xz|tar.zlib|docx|xlsx|pptx\n"
-               "  --target 300 --tolerance 0.1 | --maximize | --pure\n"
+               "  --target 300 --tolerance 0.1 | --target-size 10MiB --size-tolerance 0 | --maximize | --pure\n"
                "  --codec deflate|lzma2|bzip2|bloatli\n"
                "  Bloatli (.br / .tar.br): -q, --quality 0..11 (default 11)\n"
                "  decompress FILE.br [-o FILE] | test FILE.br\n"
@@ -98,8 +98,11 @@ std::string text(const std::string &key, const std::string &language) {
         {"format_short", {"格式", "Format"}},
         {"codec_short", {"编码", "Codec"}},
         {"target_short", {"比例 (%)", "Ratio (%)"}},
+        {"target_value", {"目标", "Target"}},
+        {"target_unit", {"目标单位", "Target unit"}},
         {"maximum_short", {"最大化", "Maximize"}},
         {"ratio_brief", {"300% = 原始体积的 3 倍", "300% = 3× the original size"}},
+        {"size_brief", {"指定目标产物大小；实际值受格式约束", "Target archive size; formats use discrete sizes"}},
         {"password_short", {"密码", "Password"}},
         {"password_not_saved", {"密码不会保存", "Password is not saved"}},
         {"mtime_short", {"修改时间", "Modified time"}},
@@ -160,6 +163,7 @@ std::string text(const std::string &key, const std::string &language) {
         {"format_label", {"归档格式", "Archive format"}},
         {"codec_label", {"7z 编码", "7z codec"}},
         {"target_label", {"目标比例 (%)", "Target ratio (%)"}},
+        {"target_size_label", {"目标体积", "Target size"}},
         {"ratio_note",
          {"300% = 约三倍体积；实际值受格式与块数约束。",
           "300% = about 3× the original size; formats use discrete block sizes."}},
@@ -268,8 +272,8 @@ std::string text(const std::string &key, const std::string &language) {
         {"block_limit",
          {"块数预算不足以容纳输入。", "The block limit cannot accommodate this input."}},
         {"tolerance",
-         {"可达比例未满足指定容差，未创建文件。",
-          "The attainable ratio misses the requested tolerance; no file created."}},
+         {"可达结果与目标的差值超出指定容差，未创建文件。",
+          "The attainable result is outside the requested tolerance. No file was created."}},
         {"write",
          {"写入失败，请检查空间和权限。", "Write failed; check free space and permissions."}},
         {"commit",
