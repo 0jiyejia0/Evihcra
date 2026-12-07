@@ -1330,18 +1330,6 @@ Plan plan_archive(const Options &o, const Control &control) {
             return plan_deflate(n, wanted, o.max_blocks, false, false, wide);
         };
         const bool per_member = is_zip(o) || is_seven(o);
-        std::vector<std::size_t> candidates;
-        if (per_member) {
-            for (std::size_t i = 0; i < p.members.size(); ++i)
-                if (p.members[i].size > 0)
-                    candidates.push_back(i);
-        } else {
-            candidates.push_back(0);
-        }
-        const auto exact_count = std::min<std::size_t>(64, candidates.size());
-        if (per_member)
-            std::partial_sort(candidates.begin(), candidates.begin() + exact_count, candidates.end(),
-                              [&](auto a, auto b) { return p.streams[a].packed_size > p.streams[b].packed_size; });
         const double infinity = std::numeric_limits<double>::infinity();
         auto backoff_stream = [&](std::size_t i) {
             const auto n = per_member ? p.members[i].size : p.stream_size;
@@ -1354,10 +1342,22 @@ Plan plan_archive(const Options &o, const Control &control) {
             double last_wanted = infinity, high_overflow = infinity, low_valid = -1.0;
             auto best_stream = initial_stream;
             auto best_archive = initial_size;
+            std::uint64_t cached_packed = initial_stream.packed_size;
+            std::uint64_t cached_size = initial_size;
             auto try_backoff = [&](double wanted) -> std::optional<std::uint64_t> {
                 try {
-                    p.streams[i] = plan_backoff_stream(n, wanted);
-                    return size_of(p, o);
+                    const auto candidate = plan_backoff_stream(n, wanted);
+                    if (per_member && candidate.packed_size == cached_packed) {
+                        p.streams[i] = candidate;
+                        return cached_size;
+                    }
+                    p.streams[i] = candidate;
+                    const auto size = size_of(p, o);
+                    if (per_member) {
+                        cached_packed = candidate.packed_size;
+                        cached_size = size;
+                    }
+                    return size;
                 } catch (const Error &e) {
                     if (e.key != "size_overflow")
                         throw;
@@ -1408,12 +1408,18 @@ Plan plan_archive(const Options &o, const Control &control) {
             p.streams[i] = best_stream;
             p.archive_size = best_archive;
         };
-        for (std::size_t idx = 0; idx < exact_count && p.archive_size > MaxArchiveSize; ++idx)
-            backoff_stream(candidates[idx]);
-        // If backing off the 64 largest streams is still not enough for a large-member
-        // archive, reduce remaining streams in O(N) by tracking coded byte savings and
-        // only re-running size_of / exact backoff once the running savings cross excess.
-        if (per_member && p.archive_size > MaxArchiveSize && exact_count < candidates.size()) {
+        if (!per_member) {
+            backoff_stream(0);
+        } else {
+            // Walk non-empty members in O(N) (largest first), tracking coded byte
+            // savings so size_of and exact backoff only run once savings cross excess.
+            std::vector<std::size_t> candidates;
+            for (std::size_t i = 0; i < p.members.size(); ++i)
+                if (p.members[i].size > 0)
+                    candidates.push_back(i);
+            const auto top_count = std::min<std::size_t>(64, candidates.size());
+            std::partial_sort(candidates.begin(), candidates.begin() + top_count, candidates.end(),
+                              [&](auto a, auto b) { return p.streams[a].packed_size > p.streams[b].packed_size; });
             auto plan_min_stream = [&](std::uint64_t n) {
                 return use_bzip2(o) ? plan_bzip2(n, 0.0, o.max_blocks, false, true)
                        : use_lzma(o) ? plan_lzma2(n, 0.0, o.max_blocks, false, true, wide)
@@ -1422,9 +1428,8 @@ Plan plan_archive(const Options &o, const Control &control) {
             std::uint64_t excess = p.archive_size - MaxArchiveSize;
             std::uint64_t saved = 0;
             bool dirty = false;
-            for (std::size_t idx = exact_count; idx < candidates.size(); ++idx) {
+            for (auto i : candidates) {
                 control.check();
-                const auto i = candidates[idx];
                 const auto previous = p.streams[i];
                 const auto min_stream = plan_min_stream(p.members[i].size);
                 if (min_stream.packed_size >= previous.packed_size)

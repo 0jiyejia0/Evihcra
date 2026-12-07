@@ -317,7 +317,7 @@ int main() {
         huge_zip.format = "zip";
         huge_zip.target_size = INT64_MAX;
         huge_zip.inputs = make_sparse_inputs("z", 4, (1ull << 53) - 1, huge_zip_ec);
-        const auto huge_zip_empty = make_empty_inputs("ze", 6);
+        const auto huge_zip_empty = make_empty_inputs("ze", 5);
         huge_zip.inputs.insert(huge_zip.inputs.end(), huge_zip_empty.begin(), huge_zip_empty.end());
         check_max_target(huge_zip, huge_zip_ec, "DEFLATE ZIP plan with four 8 PiB inputs stays near INT64_MAX");
 
@@ -328,19 +328,19 @@ int main() {
         max_target.codec = "deflate";
         max_target.output = directory / "max-deflate.zip";
         max_target.inputs = make_sparse_inputs("a", 2, 1ull << 54, deflate_zip_ec);
-        const auto deflate_zip_empty = make_empty_inputs("ae", 8);
+        const auto deflate_zip_empty = make_empty_inputs("ae", 7);
         max_target.inputs.insert(max_target.inputs.end(), deflate_zip_empty.begin(), deflate_zip_empty.end());
         check_max_target(max_target, deflate_zip_ec,
-                         "DEFLATE ZIP plan with two 16 PiB inputs and eight empty files stays near INT64_MAX");
+                         "DEFLATE ZIP plan with two 16 PiB inputs and seven empty files stays near INT64_MAX");
 
         std::error_code deflate_7z_ec;
         max_target.format = "7z";
         max_target.output = directory / "max-deflate.7z";
         max_target.inputs = make_sparse_inputs("a", 2, 1ull << 54, deflate_7z_ec);
-        const auto deflate_7z_empty = make_empty_inputs("ae", 2);
+        const auto deflate_7z_empty = make_empty_inputs("ae", 19);
         max_target.inputs.insert(max_target.inputs.end(), deflate_7z_empty.begin(), deflate_7z_empty.end());
         check_max_target(max_target, deflate_7z_ec,
-                         "DEFLATE 7z plan with two 16 PiB inputs and two empty files stays near INT64_MAX");
+                         "DEFLATE 7z plan with two 16 PiB inputs and 19 empty files stays near INT64_MAX");
 
         std::error_code bzip2_zip_ec;
         max_target.format = "zip";
@@ -352,9 +352,11 @@ int main() {
 
         std::error_code single_bzip2_zip_ec;
         max_target.output = directory / "max-single-bzip2.zip";
-        max_target.inputs = make_sparse_inputs("s", 1, (1ull << 53) + 159, single_bzip2_zip_ec);
+        max_target.inputs = make_sparse_inputs("s", 1, (1ull << 53) + 1, single_bzip2_zip_ec);
+        const auto single_bzip2_zip_empty = make_empty_inputs("se", 3);
+        max_target.inputs.insert(max_target.inputs.end(), single_bzip2_zip_empty.begin(), single_bzip2_zip_empty.end());
         check_max_target(max_target, single_bzip2_zip_ec,
-                         "BZip2 ZIP plan with one 8 PiB plus 159 byte input stays near INT64_MAX");
+                         "BZip2 ZIP plan with one 8 PiB plus 1 byte input and three empty files stays near INT64_MAX");
 
         std::error_code many_bzip2_zip_ec;
         max_target.output = directory / "many-bzip2.zip";
