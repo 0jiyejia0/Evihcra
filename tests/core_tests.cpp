@@ -267,97 +267,115 @@ int main() {
         check(high.size_error == static_cast<std::int64_t>(high.archive_size) - INT64_MAX,
               "An unreachable high byte target yields an exact negative error");
 
-        const auto sparse_source = directory / "sparse-bzip2.bin";
-        check(static_cast<bool>(std::ofstream(sparse_source, std::ios::binary)),
-              "Create sparse BZip2 source");
-        std::error_code resize_error;
-        fs::resize_file(sparse_source, huge_bzip2_input, resize_error);
-        if (resize_error) {
-            std::cout << "Skipped 2 PiB sparse BZip2 archive plan: " << resize_error.message() << '\n';
-        } else {
-            Options huge_bzip2;
-            huge_bzip2.inputs = {sparse_source};
-            huge_bzip2.output = directory / "huge.bz2";
-            huge_bzip2.format = "bz2";
-            huge_bzip2.target_size = INT64_MAX;
-            const auto huge_plan = plan_archive(huge_bzip2);
-            check(huge_plan.archive_size <= static_cast<std::uint64_t>(INT64_MAX) &&
-                      huge_plan.size_error <= 0,
-                  "BZip2 archive plan for a 2 PiB source stays within the maximum byte target");
-        }
-
-        Options huge_zip;
-        huge_zip.output = directory / "huge.zip";
-        huge_zip.format = "zip";
-        huge_zip.target_size = INT64_MAX;
-        for (int i = 0; i < 4; ++i) {
-            const auto path = directory / (std::string(156, 'a' + i) + ".bin");
-            check(static_cast<bool>(std::ofstream(path, std::ios::binary)), "Create sparse ZIP source");
-            fs::resize_file(path, (1ull << 53) - 1, resize_error);
-            if (resize_error)
-                break;
-            huge_zip.inputs.push_back(path);
-        }
-        if (resize_error) {
-            std::cout << "Skipped multi-file sparse ZIP archive plan: " << resize_error.message() << '\n';
-        } else {
-            const auto huge_plan = plan_archive(huge_zip);
-            check(huge_plan.archive_size <= static_cast<std::uint64_t>(INT64_MAX) &&
-                      huge_plan.size_error <= 0,
-                  "Multi-file DEFLATE ZIP plan stays within the maximum byte target");
-        }
-
-        auto make_sparse_inputs = [&](int count, std::size_t stem_length, char first_letter,
-                                      std::uint64_t bytes) {
+        auto make_sparse_inputs = [&](const std::string &prefix, int count, std::uint64_t bytes,
+                                      std::error_code &ec) -> std::vector<fs::path> {
+            ec.clear();
             std::vector<fs::path> inputs;
+            const auto width = std::to_string(count - 1).size();
             for (int i = 0; i < count; ++i) {
-                const auto path = directory / (std::string(stem_length, first_letter + i) + ".bin");
+                const auto index = std::to_string(i);
+                const auto path = directory / (prefix + std::string(width - index.size(), '0') + index + ".bin");
                 check(static_cast<bool>(std::ofstream(path, std::ios::binary)), "Create sparse source");
-                fs::resize_file(path, bytes, resize_error);
-                if (resize_error)
-                    break;
+                fs::resize_file(path, bytes, ec);
+                if (ec)
+                    return {};
                 inputs.push_back(path);
             }
             return inputs;
         };
-        auto check_max_target = [&](const Options &options, const char *message) {
-            if (resize_error) {
-                std::cout << "Skipped " << message << " (" << resize_error.message() << ")\n";
+        auto make_empty_inputs = [&](const std::string &prefix, int count) {
+            std::vector<fs::path> inputs;
+            for (int i = 0; i < count; ++i) {
+                const auto path = directory / (prefix + std::to_string(i) + ".bin");
+                check(static_cast<bool>(std::ofstream(path, std::ios::binary)), "Create empty source");
+                inputs.push_back(path);
+            }
+            return inputs;
+        };
+        auto check_max_target = [](const Options &options, const std::error_code &ec, const char *message) {
+            if (ec) {
+                std::cout << "Skipped " << message << " (" << ec.message() << ")\n";
                 return;
             }
             const auto plan = plan_archive(options);
-            check(plan.archive_size <= static_cast<std::uint64_t>(INT64_MAX) && plan.size_error <= 0,
+            check(plan.archive_size <= static_cast<std::uint64_t>(INT64_MAX) &&
+                      plan.size_error <= 0 && plan.size_error >= -1000000,
                   message);
         };
 
+        std::error_code bz2_ec;
+        Options huge_bzip2;
+        huge_bzip2.output = directory / "huge.bz2";
+        huge_bzip2.format = "bz2";
+        huge_bzip2.target_size = INT64_MAX;
+        huge_bzip2.inputs = make_sparse_inputs("bz", 1, huge_bzip2_input, bz2_ec);
+        check_max_target(huge_bzip2, bz2_ec, "BZip2 archive plan for a 2 PiB source stays near INT64_MAX");
+
+        std::error_code huge_zip_ec;
+        Options huge_zip;
+        huge_zip.output = directory / "huge.zip";
+        huge_zip.format = "zip";
+        huge_zip.target_size = INT64_MAX;
+        huge_zip.inputs = make_sparse_inputs("z", 4, (1ull << 53) - 1, huge_zip_ec);
+        const auto huge_zip_empty = make_empty_inputs("ze", 6);
+        huge_zip.inputs.insert(huge_zip.inputs.end(), huge_zip_empty.begin(), huge_zip_empty.end());
+        check_max_target(huge_zip, huge_zip_ec, "DEFLATE ZIP plan with four 8 PiB inputs stays near INT64_MAX");
+
+        std::error_code deflate_zip_ec;
         Options max_target;
         max_target.target_size = INT64_MAX;
         max_target.format = "zip";
         max_target.codec = "deflate";
         max_target.output = directory / "max-deflate.zip";
-        max_target.inputs = make_sparse_inputs(2, 176, 'a', 1ull << 54);
-        check_max_target(max_target, "DEFLATE ZIP plan with two 16 PiB inputs stays within INT64_MAX");
+        max_target.inputs = make_sparse_inputs("a", 2, 1ull << 54, deflate_zip_ec);
+        const auto deflate_zip_empty = make_empty_inputs("ae", 8);
+        max_target.inputs.insert(max_target.inputs.end(), deflate_zip_empty.begin(), deflate_zip_empty.end());
+        check_max_target(max_target, deflate_zip_ec,
+                         "DEFLATE ZIP plan with two 16 PiB inputs and eight empty files stays near INT64_MAX");
 
+        std::error_code deflate_7z_ec;
         max_target.format = "7z";
         max_target.output = directory / "max-deflate.7z";
-        if (!resize_error) {
-            for (const char *name : {"empty-a.bin", "empty-b.bin"}) {
-                const auto path = directory / name;
-                check(static_cast<bool>(std::ofstream(path, std::ios::binary)), "Create empty 7z source");
-                max_target.inputs.push_back(path);
-            }
-        }
-        check_max_target(max_target, "DEFLATE 7z plan with two 16 PiB inputs and two empty files stays within INT64_MAX");
+        max_target.inputs = make_sparse_inputs("a", 2, 1ull << 54, deflate_7z_ec);
+        const auto deflate_7z_empty = make_empty_inputs("ae", 2);
+        max_target.inputs.insert(max_target.inputs.end(), deflate_7z_empty.begin(), deflate_7z_empty.end());
+        check_max_target(max_target, deflate_7z_ec,
+                         "DEFLATE 7z plan with two 16 PiB inputs and two empty files stays near INT64_MAX");
 
+        std::error_code bzip2_zip_ec;
         max_target.format = "zip";
         max_target.codec = "bzip2";
         max_target.output = directory / "max-bzip2.zip";
-        max_target.inputs = make_sparse_inputs(2, 211, 'p', 1ull << 51);
-        check_max_target(max_target, "BZip2 ZIP plan with two 2 PiB inputs stays within INT64_MAX");
+        max_target.inputs = make_sparse_inputs("p", 2, (1ull << 52) + 2, bzip2_zip_ec);
+        check_max_target(max_target, bzip2_zip_ec,
+                         "BZip2 ZIP plan with two 4 PiB plus 2 byte inputs stays near INT64_MAX");
 
+        std::error_code single_bzip2_zip_ec;
         max_target.output = directory / "max-single-bzip2.zip";
-        max_target.inputs = make_sparse_inputs(1, 236, 's', (1ull << 51) + 11);
-        check_max_target(max_target, "BZip2 ZIP plan with one 2 PiB plus 11 byte input stays within INT64_MAX");
+        max_target.inputs = make_sparse_inputs("s", 1, (1ull << 53) + 159, single_bzip2_zip_ec);
+        check_max_target(max_target, single_bzip2_zip_ec,
+                         "BZip2 ZIP plan with one 8 PiB plus 159 byte input stays near INT64_MAX");
+
+        std::error_code many_bzip2_zip_ec;
+        max_target.output = directory / "many-bzip2.zip";
+        max_target.inputs = make_sparse_inputs("b", 200, 362411474925523ull, many_bzip2_zip_ec);
+        check_max_target(max_target, many_bzip2_zip_ec,
+                         "BZip2 ZIP plan with 200 inputs stays near INT64_MAX");
+
+        std::error_code many_bzip2_7z_ec;
+        max_target.format = "7z";
+        max_target.output = directory / "many-bzip2.7z";
+        max_target.inputs = make_sparse_inputs("b", 200, 362411474925523ull, many_bzip2_7z_ec);
+        check_max_target(max_target, many_bzip2_7z_ec,
+                         "BZip2 7z plan with 200 inputs stays near INT64_MAX");
+
+        std::error_code many_deflate_zip_ec;
+        max_target.format = "zip";
+        max_target.codec = "deflate";
+        max_target.output = directory / "many-deflate.zip";
+        max_target.inputs = make_sparse_inputs("d", 600, 13664254869414142ull, many_deflate_zip_ec);
+        check_max_target(max_target, many_deflate_zip_ec,
+                         "DEFLATE ZIP plan with 600 inputs stays near INT64_MAX");
 
         by_size.target_size = parse_byte_size("2MiB");
         by_size.max_output = 1024 * 1024;

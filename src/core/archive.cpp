@@ -1335,17 +1335,15 @@ Plan plan_archive(const Options &o, const Control &control) {
             for (std::size_t i = 0; i < p.members.size(); ++i)
                 if (p.members[i].size > 0)
                     candidates.push_back(i);
-            const auto count = std::min<std::size_t>(64, candidates.size());
-            std::partial_sort(candidates.begin(), candidates.begin() + count, candidates.end(),
-                              [&](auto a, auto b) { return p.streams[a].packed_size > p.streams[b].packed_size; });
-            candidates.resize(count);
         } else {
             candidates.push_back(0);
         }
+        const auto exact_count = std::min<std::size_t>(64, candidates.size());
+        if (per_member)
+            std::partial_sort(candidates.begin(), candidates.begin() + exact_count, candidates.end(),
+                              [&](auto a, auto b) { return p.streams[a].packed_size > p.streams[b].packed_size; });
         const double infinity = std::numeric_limits<double>::infinity();
-        for (auto i : candidates) {
-            if (p.archive_size <= MaxArchiveSize)
-                break;
+        auto backoff_stream = [&](std::size_t i) {
             const auto n = per_member ? p.members[i].size : p.stream_size;
             const auto initial_stream = p.streams[i];
             const auto initial_size = p.archive_size;
@@ -1409,6 +1407,51 @@ Plan plan_archive(const Options &o, const Control &control) {
             }
             p.streams[i] = best_stream;
             p.archive_size = best_archive;
+        };
+        for (std::size_t idx = 0; idx < exact_count && p.archive_size > MaxArchiveSize; ++idx)
+            backoff_stream(candidates[idx]);
+        // If backing off the 64 largest streams is still not enough for a large-member
+        // archive, reduce remaining streams in O(N) by tracking coded byte savings and
+        // only re-running size_of / exact backoff once the running savings cross excess.
+        if (per_member && p.archive_size > MaxArchiveSize && exact_count < candidates.size()) {
+            auto plan_min_stream = [&](std::uint64_t n) {
+                return use_bzip2(o) ? plan_bzip2(n, 0.0, o.max_blocks, false, true)
+                       : use_lzma(o) ? plan_lzma2(n, 0.0, o.max_blocks, false, true, wide)
+                                     : plan_deflate(n, 0.0, o.max_blocks, false, true, wide);
+            };
+            std::uint64_t excess = p.archive_size - MaxArchiveSize;
+            std::uint64_t saved = 0;
+            bool dirty = false;
+            for (std::size_t idx = exact_count; idx < candidates.size(); ++idx) {
+                control.check();
+                const auto i = candidates[idx];
+                const auto previous = p.streams[i];
+                const auto min_stream = plan_min_stream(p.members[i].size);
+                if (min_stream.packed_size >= previous.packed_size)
+                    continue;
+                const auto old_coded = crypt_size(previous.packed_size, o);
+                const auto new_coded = crypt_size(min_stream.packed_size, o);
+                const auto drop = old_coded > new_coded ? old_coded - new_coded : 0;
+                if (drop >= excess - saved) {
+                    if (dirty) {
+                        p.archive_size = size_of(p, o);
+                        dirty = false;
+                    }
+                    if (p.archive_size <= MaxArchiveSize)
+                        break;
+                    backoff_stream(i);
+                    if (p.archive_size <= MaxArchiveSize)
+                        break;
+                    excess = p.archive_size - MaxArchiveSize;
+                    saved = 0;
+                } else {
+                    p.streams[i] = min_stream;
+                    saved += drop;
+                    dirty = true;
+                }
+            }
+            if (dirty)
+                p.archive_size = size_of(p, o);
         }
     }
     // Carry the whole-container residual into each stream, rather than rounding
