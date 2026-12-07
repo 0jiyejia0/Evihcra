@@ -162,6 +162,7 @@
 
 - [Linux.Do](https://linux.do) — هذا المشروع يقدّر مجتمع LinuxDo!
 - شكرًا لـ [@mitian233](https://github.com/mitian233) على واجهة macOS الأصلية. يُتابَع نموذج Linux GUI / AppImage من [@xinaovo](https://github.com/xinaovo) بشكل منفصل في [Issue #2](https://github.com/Henglie/Evihcra/issues/2).
+- مشروع لاحق وشكر: شكرًا لـ [@MCDFsteve](https://github.com/MCDFsteve) على النسخة المستقلة بواجهة أصلية [evihcra-bern](https://github.com/MCDFsteve/evihcra-bern) (مبنية بإطار واجهات Rust الأصلية التصريحية [Bern](https://github.com/AimesSoft/Bern) وتعيد استخدام نواة C/C++17 عبر FFI على macOS وWindows وLinux وAndroid وiOS؛ راجع [Issue #15](https://github.com/Henglie/Evihcra/issues/15)).
 
 ## ⭐ تطور النجوم
 

@@ -162,6 +162,7 @@ ZIP32 のサイズ、オフセット、項目数の範囲を超えると ZIP64 �
 
 - [Linux.Do](https://linux.do) — このプロジェクトは LinuxDo コミュニティを高く評価しています！
 - ネイティブ macOS UI を提供した [@mitian233](https://github.com/mitian233) に感謝。[@xinaovo](https://github.com/xinaovo) の Linux GUI / AppImage 試作は [Issue #2](https://github.com/Henglie/Evihcra/issues/2) で別途進行中です。
+- ダウンストリーム・謝辞：Rust 製宣言的ネイティブ UI フレームワーク [Bern](https://github.com/AimesSoft/Bern) を用い、FFI 経由で本プロジェクトの C/C++17 コアを再利用して macOS / Windows / Linux / Android / iOS の 5 プラットフォームへ移植したサードパーティ版 [evihcra-bern](https://github.com/MCDFsteve/evihcra-bern) を提供してくれた [@MCDFsteve](https://github.com/MCDFsteve) に感謝（[Issue #15](https://github.com/Henglie/Evihcra/issues/15)）。
 
 ## ⭐ Star の推移
 

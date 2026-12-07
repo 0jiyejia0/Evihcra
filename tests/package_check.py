@@ -16,6 +16,44 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def apk_version_name(data):
+    pos = 8
+    strings = []
+    while pos + 8 <= len(data):
+        ctype, hsz, csz = struct.unpack_from('<HHI', data, pos)
+        if ctype == 0x0001:
+            scount, _, flags, soff, _ = struct.unpack_from('<IIIII', data, pos + 8)
+            utf8 = bool(flags & 0x100)
+            for i in range(scount):
+                o = pos + soff + struct.unpack_from('<I', data, pos + hsz + i * 4)[0]
+                if utf8:
+                    n = data[o]
+                    o += 1 + (n >> 7)
+                    length = data[o]
+                    o += 1
+                    if length & 0x80:
+                        length = ((length & 0x7f) << 8) | data[o]
+                        o += 1
+                    strings.append(data[o:o + length].decode('utf-8'))
+                else:
+                    length = struct.unpack_from('<H', data, o)[0]
+                    o += 2
+                    if length & 0x8000:
+                        length = ((length & 0x7fff) << 16) | struct.unpack_from('<H', data, o)[0]
+                        o += 2
+                    strings.append(data[o:o + length * 2].decode('utf-16le'))
+        elif ctype == 0x0102:
+            _, name, astart, asize, acount = struct.unpack_from('<IIHHH', data, pos + 16)
+            if strings[name] == 'manifest':
+                base = pos + 16 + astart
+                for i in range(acount):
+                    _, aname, araw, _, _, _, _ = struct.unpack_from('<IIIHBBI', data, base + i * asize)
+                    if strings[aname] == 'versionName':
+                        return strings[araw]
+        pos += csz
+    raise AssertionError('AndroidManifest.xml missing versionName')
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--directory', type=Path, required=True)
@@ -112,12 +150,15 @@ def main():
                 item['target_runtime'] = 'not tested'
         elif 'android' in archive.name:
             with zipfile.ZipFile(io.BytesIO(content['Evihcra-android-test.apk'])) as apk:
+                apk_ver = apk_version_name(apk.read('AndroidManifest.xml'))
+                assert apk_ver == version, (archive.name, apk_ver, version)
                 libs = {n for n in apk.namelist() if n.startswith('lib/') and n.endswith('.so')}
                 assert libs == {'lib/' + abi + '/' + library
                                 for abi in ('arm64-v8a','armeabi-v7a','x86_64')
                                 for library in ('libevihcra_android.so', 'libandroidx.graphics.path.so')}, sorted(libs)
                 for n in experiments:
                     assert apk.read('assets/' + n.split('/', 1)[1]) == content[n]
+            item['apk_version'] = apk_ver
             item['apk_abis'] = ['arm64-v8a','armeabi-v7a','x86_64']
         elif 'macos' in archive.name:
             binary = content['Evihcra.app/Contents/MacOS/Evihcra']

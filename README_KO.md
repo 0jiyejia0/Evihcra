@@ -162,6 +162,7 @@ ZIP32의 크기, 오프셋, 항목 수 범위를 넘으면 자동으로 ZIP64를
 
 - [Linux.Do](https://linux.do) — 이 프로젝트는 LinuxDo 커뮤니티를 높이 평가합니다!
 - 네이티브 macOS UI를 기여한 [@mitian233](https://github.com/mitian233)에게 감사드립니다. [@xinaovo](https://github.com/xinaovo)의 Linux GUI / AppImage 프로토타입은 [Issue #2](https://github.com/Henglie/Evihcra/issues/2)에서 별도로 진행 중입니다.
+- 다운스트림 프로젝트 및 감사: Rust 선언형 네이티브 UI 프레임워크 [Bern](https://github.com/AimesSoft/Bern)을 기반으로 FFI를 통해 본 프로젝트의 C/C++17 코어를 재사용하며 macOS / Windows / Linux / Android / iOS 5개 플랫폼으로 이식한 서드파티 버전 [evihcra-bern](https://github.com/MCDFsteve/evihcra-bern)을 만든 [@MCDFsteve](https://github.com/MCDFsteve)에게 감사드립니다([Issue #15](https://github.com/Henglie/Evihcra/issues/15)).
 
 ## ⭐ Star 추이
 

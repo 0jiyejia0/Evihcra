@@ -162,6 +162,7 @@
 
 - [Linux.Do](https://linux.do) — этот проект высоко ценит сообщество LinuxDo!
 - Спасибо [@mitian233](https://github.com/mitian233) за нативный интерфейс macOS. Прототип Linux GUI / AppImage от [@xinaovo](https://github.com/xinaovo) развивается отдельно в [issue #2](https://github.com/Henglie/Evihcra/issues/2).
+- Сторонний порт и благодарность: спасибо [@MCDFsteve](https://github.com/MCDFsteve) за сторонний порт с нативным интерфейсом [evihcra-bern](https://github.com/MCDFsteve/evihcra-bern) (на декларативном Rust-фреймворке нативного UI [Bern](https://github.com/AimesSoft/Bern), переиспользующем ядро C/C++17 через FFI на macOS, Windows, Linux, Android и iOS; см. [issue #15](https://github.com/Henglie/Evihcra/issues/15)).
 
 ## ⭐ История звёзд
 

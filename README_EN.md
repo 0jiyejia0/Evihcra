@@ -181,6 +181,7 @@ The complete package includes [`实验文件/`](实验文件/) (experiment files
 
 - [Linux.Do](https://linux.do) — this project thinks highly of the LinuxDo community!
 - Thanks to [@mitian233](https://github.com/mitian233) for the native macOS interface contribution. [@xinaovo](https://github.com/xinaovo)'s Linux GUI / AppImage prototype is tracked separately in [issue #2](https://github.com/Henglie/Evihcra/issues/2).
+- Downstream project & acknowledgement: thanks to [@MCDFsteve](https://github.com/MCDFsteve) for the third-party native UI port [evihcra-bern](https://github.com/MCDFsteve/evihcra-bern) (built with the Rust declarative native UI framework [Bern](https://github.com/AimesSoft/Bern), reusing Evihcra's C/C++17 core via FFI across macOS, Windows, Linux, Android and iOS; see [issue #15](https://github.com/Henglie/Evihcra/issues/15)).
 
 ## ⭐ Star history
 

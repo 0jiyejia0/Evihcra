@@ -162,6 +162,7 @@ Si cette expérience un peu absurde vous plaît, le bouton de soutien dans la fe
 
 - [Linux.Do](https://linux.do) — ce projet apprécie beaucoup la communauté LinuxDo !
 - Merci à [@mitian233](https://github.com/mitian233) pour l’interface macOS native. Le prototype Linux GUI / AppImage de [@xinaovo](https://github.com/xinaovo) fait l’objet d’un suivi séparé dans l’[issue nº 2](https://github.com/Henglie/Evihcra/issues/2).
+- Projet aval et remerciements : merci à [@MCDFsteve](https://github.com/MCDFsteve) pour le portage tiers à interface native [evihcra-bern](https://github.com/MCDFsteve/evihcra-bern) (développé avec le framework Rust d’UI native déclarative [Bern](https://github.com/AimesSoft/Bern), réutilisant le cœur C/C++17 via FFI sur macOS, Windows, Linux, Android et iOS ; voir l’[issue nº 15](https://github.com/Henglie/Evihcra/issues/15)).
 
 ## ⭐ Évolution des étoiles
 
