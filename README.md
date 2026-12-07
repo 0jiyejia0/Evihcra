@@ -8,7 +8,7 @@
 
 ## 📥 下载
 
-- GitHub Releases：[全部发行版](https://github.com/Henglie/Evihcra/releases)（最新已发布成品见 [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)）
+- GitHub Releases：[v0.1.3](https://github.com/Henglie/Evihcra/releases/tag/v0.1.3)
 - Windows x64 / x86 / ARM64、Linux x64 CLI、macOS Universal、Android 测试包；完整包均由 Evihcra 自己编码，前五包约 **10 MiB**。Android 三架构 APK 本身超过 10 MiB，完整包约 **24 MiB**；附 `SHA256SUMS.txt`。构建状态见 [Actions](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml)。
 - 百度网盘下载：[https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000)
 - 夸克网盘下载：[https://pan.quark.cn/s/886145399d4d](https://pan.quark.cn/s/886145399d4d)

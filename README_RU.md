@@ -8,7 +8,7 @@
 
 ## 📥 Скачать
 
-- [GitHub Releases](https://github.com/Henglie/Evihcra/releases) (последние опубликованные пакеты: [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2))
+- [GitHub Releases · v0.1.3](https://github.com/Henglie/Evihcra/releases/tag/v0.1.3)
 - Windows x64 / x86 / ARM64, CLI Linux x64, macOS Universal и тестовый пакет Android. Полные пакеты кодирует сама Evihcra: первые пять — примерно **10 MiB**. APK Android с тремя ABI уже больше 10 MiB, поэтому его полный пакет — примерно **24 MiB**. Прилагается `SHA256SUMS.txt`. [Статус сборки macOS](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · Код доступа: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)

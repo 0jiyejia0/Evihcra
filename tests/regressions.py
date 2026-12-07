@@ -257,7 +257,8 @@ def main():
             result = cli("create", "-o", "boundary.zip", "--lang", "en", "--target-size", "1",
                          "--", *names)
             assert result.returncode == 0, result.stderr.decode()
-            assert b"Target size: 1 B\n" in result.stdout and b"Difference from target: +" in result.stdout
+            stdout = result.stdout.replace(b"\r\n", b"\n")
+            assert b"Target size: 1 B\n" in stdout and b"Difference from target: +" in stdout
             with zipfile.ZipFile(root / "boundary.zip") as archive:
                 assert sorted(archive.namelist()) == sorted(names)
                 assert all(archive.read(name) == name.encode() for name in names)

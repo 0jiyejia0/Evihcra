@@ -8,7 +8,7 @@
 
 ## 📥 ダウンロード
 
-- [GitHub Releases](https://github.com/Henglie/Evihcra/releases)（最新公開パッケージ：[v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)）
+- [GitHub Releases · v0.1.3](https://github.com/Henglie/Evihcra/releases/tag/v0.1.3)
 - Windows x64 / x86 / ARM64、Linux x64 CLI、macOS Universal、Android テストパッケージ。完全パッケージは Evihcra 自身でエンコードし、前の 5 パッケージは約 **10 MiB**。3 ABI の Android APK 自体が 10 MiB を超えるため、Android 完全パッケージは約 **24 MiB**。`SHA256SUMS.txt` を添付。[macOS ビルド状況](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml)。
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · 抽出コード：`0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)

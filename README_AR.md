@@ -8,7 +8,7 @@
 
 ## 📥 التنزيل
 
-- [GitHub Releases](https://github.com/Henglie/Evihcra/releases) (أحدث الحزم المنشورة: [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2))
+- [GitHub Releases · v0.1.3](https://github.com/Henglie/Evihcra/releases/tag/v0.1.3)
 - حزم Windows x64 / x86 / ARM64، وسطر أوامر Linux x64، وحزمة macOS Universal، وحزمة Android تجريبية. يرمّز Evihcra الحزم الكاملة بنفسه: نحو **10 MiB** للحزم الخمس الأولى. ملف APK لـ Android بثلاث معماريات ABI يتجاوز أصلًا 10 MiB، لذا تبلغ حزمته الكاملة نحو **24 MiB**. يُرفق `SHA256SUMS.txt`. [حالة بناء macOS](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · رمز الوصول: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)

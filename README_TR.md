@@ -8,7 +8,7 @@
 
 ## 📥 İndirme
 
-- [GitHub Releases](https://github.com/Henglie/Evihcra/releases) (en son yayımlanan paketler: [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2))
+- [GitHub Releases · v0.1.3](https://github.com/Henglie/Evihcra/releases/tag/v0.1.3)
 - Windows x64 / x86 / ARM64, Linux x64 CLI, macOS Universal ve Android test paketi. Tam paketleri Evihcra’nın kendisi kodlar: ilk beşi yaklaşık **10 MiB**. Üç ABI içeren Android APK zaten 10 MiB’ı aştığından tam Android paketi yaklaşık **24 MiB** olur. `SHA256SUMS.txt` eklenir. [macOS derleme durumu](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · Erişim kodu: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
