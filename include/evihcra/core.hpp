@@ -108,7 +108,7 @@ DecodeResult decode_bloatli(const fs::path &input, const fs::path &output = {},
                             std::uint64_t max_output = 0);
 Plan plan_archive(const Options &, const Control & = {});
 Plan create_archive(const Options &, const Control & = {});
-// Parse an unsigned byte count with optional SI (KB..TB) or IEC (K/KiB..T/TiB) suffix.
+// Parse an unsigned byte count with optional B, SI (KB..TB), or IEC (K/KiB..T/TiB) suffix.
 std::uint64_t parse_byte_size(const std::string &text, bool allow_zero = false);
 std::uint32_t crc32(const Bytes &);
 std::uint32_t adler32(const Bytes &);

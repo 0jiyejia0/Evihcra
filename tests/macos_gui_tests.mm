@@ -75,6 +75,10 @@ int main(int argc, char **argv) {
             NSProgressIndicator *progress = field<NSProgressIndicator *>(app, @"_progress");
             NSPopUpButton *encryption = field<NSPopUpButton *>(app, @"_encryption");
             NSPopUpButton *format = field<NSPopUpButton *>(app, @"_format");
+            NSPopUpButton *codec = field<NSPopUpButton *>(app, @"_codec");
+            NSPopUpButton *level = field<NSPopUpButton *>(app, @"_level");
+            NSPopUpButton *mtime = field<NSPopUpButton *>(app, @"_mtime");
+            NSTextField *customTime = field<NSTextField *>(app, @"_customTime");
             NSPopUpButton *targetUnit = field<NSPopUpButton *>(app, @"_targetUnit");
             NSTableView *table = field<NSTableView *>(app, @"_table");
             NSGridView *grid = (NSGridView *)ratio.superview.superview;
@@ -94,6 +98,43 @@ int main(int argc, char **argv) {
             requireRowSpacing("Target and Maximize use the grid spacing after resizing");
             [window setFrame:originalFrame display:NO];
             [window.contentView layoutSubtreeIfNeeded];
+
+            NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+            NSString *savedLanguage = [defaults stringForKey:@"language"];
+            NSString *preferredLanguage = savedLanguage ? savedLanguage : NSLocale.preferredLanguages.firstObject;
+            NSString *originalLanguage = string(evihcra::language_from_locale(
+                preferredLanguage ? preferredLanguage.UTF8String : ""));
+            NSString *originalCustomTime = customTime.stringValue;
+            NSMenuItem *layoutLanguage = [[NSMenuItem alloc] init];
+            [window setContentSize:window.contentMinSize];
+            for (NSString *language in @[@"fr", @"ru"]) {
+                layoutLanguage.representedObject = language;
+                [app changeLanguage:layoutLanguage];
+                [targetUnit selectItemWithTitle:@"MiB"];
+                [app optionsChanged:targetUnit];
+                [mtime selectItemAtIndex:2];
+                [app optionsChanged:mtime];
+                [window.contentView layoutSubtreeIfNeeded];
+                for (NSView *control in @[format, codec, level, ratio.superview, encryption,
+                                          password, mtime, customTime])
+                    require(NSHeight(control.frame) >= 23.5, "Localized size and custom time rows retain their height");
+                require(NSHeight(maximize.frame) >= 15.5, "Localized Maximize retains its height");
+                requireRowSpacing("Target and Maximize use the grid spacing with localized size and custom time");
+            }
+            [mtime selectItemAtIndex:0];
+            [app optionsChanged:mtime];
+            customTime.stringValue = originalCustomTime;
+            [targetUnit selectItemWithTitle:@"%"];
+            [app optionsChanged:targetUnit];
+            layoutLanguage.representedObject = originalLanguage;
+            [app changeLanguage:layoutLanguage];
+            if (savedLanguage)
+                [defaults setObject:savedLanguage forKey:@"language"];
+            else
+                [defaults removeObjectForKey:@"language"];
+            [window setFrame:originalFrame display:NO];
+            [window.contentView layoutSubtreeIfNeeded];
+
             require(window.visible && !create.enabled, "Empty native window disables creation");
             require([selection(targetUnit) isEqualToString:@"%"], "Target defaults to percentage");
             maximize.state = NSControlStateValueOn;
@@ -213,7 +254,6 @@ int main(int argc, char **argv) {
             [targetUnit selectItemWithTitle:@"%"];
             [app optionsChanged:targetUnit];
 
-            NSPopUpButton *level = field<NSPopUpButton *>(app, @"_level");
             auto previousMaximum = maximize.state;
             [format selectItemAtIndex:[format.menu indexOfItemWithRepresentedObject:@"br"]];
             [app optionsChanged:format];
@@ -236,8 +276,6 @@ int main(int argc, char **argv) {
             [app optionsChanged:format];
             require(!level.enabled && maximize.state == previousMaximum, "Return to the previous ZIP mode");
 
-            NSPopUpButton *mtime = field<NSPopUpButton *>(app, @"_mtime");
-            NSTextField *customTime = field<NSTextField *>(app, @"_customTime");
             require(mtime.enabled && !customTime.enabled, "Default mtime hides custom timestamp");
             [mtime selectItemAtIndex:2];
             [app optionsChanged:mtime];

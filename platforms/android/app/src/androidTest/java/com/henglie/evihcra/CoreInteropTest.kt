@@ -55,7 +55,7 @@ class CoreInteropTest {
                 assertArrayEquals(original, restored)
             }
             for (targetBytes in listOf(204800L, -1L)) {
-                val error = JSONObject(Native.execute(arrayOf(input.path), targetOutput.path, "zip",
+                val error = JSONObject(Native.execute(arrayOf(input.path), File(root, "target-size-conflict.zip").path, "zip",
                     "deflate", "none", "", 300.0, maximum = true, write = false, language = "en",
                     targetBytes = targetBytes))
                 assertFalse(error.toString(), error.getBoolean("ok"))

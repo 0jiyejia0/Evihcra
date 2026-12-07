@@ -273,11 +273,11 @@ struct Job {
     if (!evihcra::supported_language(_language))
         _language = "en";
 
-    _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 960, 560)
+    _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 960, 600)
                                          styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                                                    NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                                            backing:NSBackingStoreBuffered defer:NO];
-    _window.contentMinSize = NSMakeSize(880, 500);
+    _window.contentMinSize = NSMakeSize(880, 584);
     _window.delegate = self;
     _window.releasedWhenClosed = NO;
     [self buildContent];

@@ -286,6 +286,27 @@ int main() {
                   "BZip2 archive plan for a 2 PiB source stays within the maximum byte target");
         }
 
+        Options huge_zip;
+        huge_zip.output = directory / "huge.zip";
+        huge_zip.format = "zip";
+        huge_zip.target_size = INT64_MAX;
+        for (int i = 0; i < 4; ++i) {
+            const auto path = directory / (std::string(156, 'a' + i) + ".bin");
+            check(static_cast<bool>(std::ofstream(path, std::ios::binary)), "Create sparse ZIP source");
+            fs::resize_file(path, (1ull << 53) - 1, resize_error);
+            if (resize_error)
+                break;
+            huge_zip.inputs.push_back(path);
+        }
+        if (resize_error) {
+            std::cout << "Skipped multi-file sparse ZIP archive plan: " << resize_error.message() << '\n';
+        } else {
+            const auto huge_plan = plan_archive(huge_zip);
+            check(huge_plan.archive_size <= static_cast<std::uint64_t>(INT64_MAX) &&
+                      huge_plan.size_error <= 0,
+                  "Multi-file DEFLATE ZIP plan stays within the maximum byte target");
+        }
+
         by_size.target_size = parse_byte_size("2MiB");
         by_size.max_output = 1024 * 1024;
         check_error([&] { plan_archive(by_size); }, "output_budget", "Byte targets respect output limits");

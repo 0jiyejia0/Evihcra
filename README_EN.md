@@ -20,13 +20,13 @@
 ## ✨ What it does
 
 - Creates **archives larger than the original files**, readable by ordinary extraction software.
-- Accepts a target ratio such as `300%`, previews the attainable size, then creates the archive.
+- Accepts a target ratio (such as `300%`) or target archive size (such as `10 MiB`), previews the attainable size, then creates the archive.
 - Lets the current encoder template be as inefficient as it can with **Maximize**: DEFLATE writes one block per byte, each with the widest dynamic header RFC 1951 allows, for about **28950%** as a raw stream; XZ writes one SHA-256-checked Block per byte, about **6200%**; 7z LZMA2 writes one LZMA-coded chunk per byte, about **1200%**.
 - Streams data and encryption with no default input, output, member-count or block-count cap; uses ZIP64 automatically when needed.
 - Writes ZIP, 7z, gzip, zlib, XZ and TAR combinations for folders.
 - Offers ZIP AES-256, legacy ZipCrypto and 7z AES-256 password protection.
 - Provides a native Win32 + GDI+ interface with eight languages, light/dark themes, an accent color, drag-and-drop and cancellation.
-- Exposes planning, creation, JSON output and strict ratio tolerance through a CLI for scripts and AI tools.
+- Exposes planning, creation, JSON output and strict ratio or byte-size tolerance through a CLI for scripts and AI tools.
 
 Use it to study encoding overhead, make archive test fixtures, or just drop in a few files and see how big they get. The extra disk space is very real. 😂
 

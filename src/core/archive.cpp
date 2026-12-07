@@ -1196,7 +1196,12 @@ Plan plan_archive(const Options &o, const Control &control) {
     auto ratio_error = [&](std::uint64_t size) {
         return std::abs(static_cast<long double>(size) - desired);
     };
+    // Prefer valid plans within MaxArchiveSize over closer candidates that overflow it.
     auto closer = [&](std::uint64_t size, std::uint64_t best_size) {
+        if (size > MaxArchiveSize)
+            return best_size > MaxArchiveSize && size < best_size;
+        if (best_size > MaxArchiveSize)
+            return true;
         return by_size ? abs_diff(size, *o.target_size) < abs_diff(best_size, *o.target_size)
                        : ratio_error(size) < ratio_error(best_size);
     };
@@ -1320,10 +1325,14 @@ Plan plan_archive(const Options &o, const Control &control) {
                 double wanted;
                 if (by_size) {
                     const auto delta = abs_diff(p.archive_size, *o.target_size);
-                    wanted = *o.target_size >= p.archive_size
-                                 ? static_cast<double>(previous.packed_size + delta)
-                                 : byte_delta(previous.packed_size, delta);
-                    wanted = std::min(wanted, desired);
+                    if (*o.target_size >= p.archive_size) {
+                        const auto exact_wanted = previous.packed_size + delta;
+                        wanted = std::min(static_cast<double>(exact_wanted), desired);
+                        if (static_cast<std::uint64_t>(wanted) > exact_wanted)
+                            wanted = std::nextafter(wanted, 0.0);
+                    } else {
+                        wanted = std::min(byte_delta(previous.packed_size, delta), desired);
+                    }
                 } else {
                     wanted = static_cast<double>(previous.packed_size) +
                              desired - static_cast<double>(p.archive_size);
