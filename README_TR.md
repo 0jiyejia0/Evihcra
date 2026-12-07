@@ -8,7 +8,7 @@
 
 ## 📥 İndirme
 
-- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
+- [GitHub Releases](https://github.com/Henglie/Evihcra/releases) (en son yayımlanan paketler: [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2))
 - Windows x64 / x86 / ARM64, Linux x64 CLI, macOS Universal ve Android test paketi. Tam paketleri Evihcra’nın kendisi kodlar: ilk beşi yaklaşık **10 MiB**. Üç ABI içeren Android APK zaten 10 MiB’ı aştığından tam Android paketi yaklaşık **24 MiB** olur. `SHA256SUMS.txt` eklenir. [macOS derleme durumu](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · Erişim kodu: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
@@ -18,7 +18,7 @@
 ## ✨ Neler yapar?
 
 - Dosya ve klasörlerden **özgün verilerden daha büyük arşivler** oluşturur. Sıradan arşiv çıkarma yazılımları özgün dosyaları geri yükleyebilir.
-- `300%` gibi bir hedef oran alır; ulaşılabilir boyutu ve gerçek oranı önce tahmin eder, ardından dosyayı oluşturur.
+- `300%` gibi bir hedef oran ya da `10 MiB` gibi bir hedef boyut alır; ulaşılabilir sonucu tahmin edip ardından dosyayı oluşturur.
 - En üst düzeye çıkarma seçeneği, mevcut kodlama şablonunun “verimsizliğini” sonuna kadar kullanır: DEFLATE her bayt için bir blok kullanır ve her blokta RFC 1951’in izin verdiği en geniş dinamik başlığı yazar, ham akış yaklaşık **28950%** olur; XZ her bayt için SHA-256 sağlamalı bir Block kullanır, yaklaşık **6200%**; 7z LZMA2 her bayt için LZMA ile kodlanmış bir parça kullanır, yaklaşık **1200%**.
 - Akışlı okuma, yazma ve şifreleme. Varsayılan giriş/çıkış boyutu, üye sayısı veya blok sayısı sınırı yoktur; büyük ZIP’lerde ZIP64 otomatik kullanılır.
 - ZIP, 7z, gzip, zlib, XZ ve klasörler için TAR birleşimleri üretir.
@@ -33,7 +33,7 @@ Kodlama ek yükünü araştırın, arşiv test örnekleri hazırlayın, Huffman 
 
 1. **Evihcra.exe** dosyasını açın.
 2. Düğmelerle dosya veya klasör ekleyin ya da pencereye sürükleyip bırakın.
-3. Sağ tarafta biçimi, hedef oranı ve parola korumasını seçin.
+3. Sağ tarafta biçimi, hedefi (`%` oranı veya bayt cinsinden boyut) ve parola korumasını seçin.
 4. Altta henüz var olmayan bir çıktı dosyası adı belirleyin.
 5. Boyut tahminini çalıştırarak özgün boyutu, çıktı boyutunu ve gerçek oranı görün.
 6. Oluşturma düğmesine basın; bitince çıktı klasörünü açıp arşivi normal bir araçla çıkarın.
@@ -151,11 +151,13 @@ Bu biraz tuhaf deney hoşunuza gittiyse Hakkında penceresindeki destek düğmes
 
 ## 📝 Değişiklikler
 
-### 0.1.2
+### 0.1.3
 
-- BZip2 (~522300%), çok akışlı XZ (~11200%), çok üyeli GZIP (~31000%) ve Bloatli Brotli (~96156%) eklendi.
-- Açılışta sistem dili algılanır; bilinmeyenlerde İngilizceye düşülür, kaydedilen tercih önceliklidir.
-- Yeni `bz2` / `tar.bz2` / `br` / `tar.br` biçimleri; eski şablon aralığında çıktı 0.1.1 ile bayt bayt aynıdır.
+- **Yeni**: Hedef bayt boyutuna göre planlama ve arşiv oluşturma (`--target-size` / `--size-tolerance` ve arayüz birim seçicileri, @bupt-lxc’ye teşekkürler); arşiv değişiklik zamanı modları (`--mtime`: kaynak, şimdiki zaman, özel veya sabit `1980-01-01`).
+- **İyileştirme**: Bloatli 11. seviye genişleme üst sınırı yükseltildi (@maxinglo’ya teşekkürler); `evihcra-bern` alt projesi teşekkürü ve paketleme sırasında Android APK sürüm doğrulaması eklendi.
+- **Düzeltme**: Windows’ta yinelenen Office dosya uzantıları, 7z klasör üstverisi, eski Windows SDK `NOMINMAX` GDI+ derlemesi, CLI seçenek sınırları ve Office yeniden kodlama Huffman/CRC doğrulaması düzeltildi.
+
+Tam sürüm geçmişi için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın.
 
 
 ## 🌈 Topluluk

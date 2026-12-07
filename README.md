@@ -8,7 +8,7 @@
 
 ## 📥 下载
 
-- GitHub Releases：[v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
+- GitHub Releases：[全部发行版](https://github.com/Henglie/Evihcra/releases)（最新已发布成品见 [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)）
 - Windows x64 / x86 / ARM64、Linux x64 CLI、macOS Universal、Android 测试包；完整包均由 Evihcra 自己编码，前五包约 **10 MiB**。Android 三架构 APK 本身超过 10 MiB，完整包约 **24 MiB**；附 `SHA256SUMS.txt`。构建状态见 [Actions](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml)。
 - 百度网盘下载：[https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000)
 - 夸克网盘下载：[https://pan.quark.cn/s/886145399d4d](https://pan.quark.cn/s/886145399d4d)
@@ -184,7 +184,7 @@ macOS 使用 AppKit 原生 `.app`，Intel / Apple Silicon 共用 Universal 包�
 
 - “最大化”只针对当前编码模板；若主动设置了任务限制则同时服从该限制，未宣称数学全局最优。多文件比例或目标体积规划也不保证全局最近解。
 - **33100% 是旧数学说明对原始 DEFLATE 流的粗上界，不是普遍可达的“最大化”档位。** “最大化”的每个 DEFLATE 块只装 1 字节：286 个字面量/长度码长和 30 个距离码长都用 7 位码长码写出，块结束符和字面量各 15 位，每字节 2316 位，原始流渐近 28950%。在“每块至少承载 1 字节”的约束下，这已是 RFC 1951 动态块的上限；容器开销另计，小文件的完整包比例可以更高。实测 1 字节、文件名 `one.bin` 的输入生成 402 字节 ZIP（40200%），Python、Info-ZIP、7-Zip 均可解压。目标比例在旧模板可达范围内时，产物与 0.1.1 逐字节相同；超出时才启用最宽表头、LZMA 编码块和多 Block XZ。多 Block XZ 使用 SHA-256 校验，只支持 CRC 校验的解码库（如 Rust 的 lzma-rs 0.3）无法读取；XZ Index 不能超过 16 GiB，所以 Block 数在约 86 亿个之后不再增加。0.1.1 极限流已通过 1 / 7 / 97 / 65536 字节分段独立解码；实际删去尾部字节时均识别为未完成。中间件仍须循环处理未消费的输入，并检查流结束、校验和、实际文件长度。反馈原包和中间件信息尚未取得，故障根因未确认。
-- 文件字节、路径和空目录是保真目标；当前不完整保留原时间戳、ACL 等文件系统元数据。
+- 文件字节、路径和空目录是保真目标；支持保留或指定归档修改时间（`--mtime`），不保留 ACL 等其他文件系统元数据。
 - Windows x64 / x86 已做运行验证；Windows GUI 主要在 x64 验证。ARM64 已交叉构建，尚未做目标设备验收。Android x86_64 在 Android 13 模拟器通过 JNI 编码、独立解码和 Unicode 检查；ARM 架构未做真机验收。macOS 的远端构建、运行与打包结果见 Actions；Linux 提供创建用 CLI 和可选的原生 Qt 6 Bloatli 打开器。
 
 ## 💖 隐私与投喂
@@ -195,11 +195,13 @@ macOS 使用 AppKit 原生 `.app`，Intel / Apple Silicon 共用 Universal 包�
 
 ## 📝 更新日志
 
-### 0.1.2
+### 0.1.3
 
-- 新增 BZip2（约 522300%）、XZ 多流（约 11200%）、GZIP 多 Member（约 31000%）与 Bloatli Brotli 膨胀（约 96156%）。
-- 启动时自动适配系统语言，未知语言默认英文，已保存偏好优先。
-- 新增 `bz2` / `tar.bz2` / `br` / `tar.br` 格式；旧模板可达范围内产物与 0.1.1 逐字节一致。
+- **新增**：支持按目标字节大小规划与生成归档（`--target-size` / `--size-tolerance`、三端界面单位切换，感谢 @bupt-lxc）；新增归档修改时间模式（`--mtime`：源文件 / 当前 / 自定义 / 固定 `1980-01-01`）。
+- **优化**：提升 Bloatli 11 级膨胀上限（感谢 @maxinglo）；增补下游五端原生移植版 `evihcra-bern` 致谢与 Android APK 打包版本核验。
+- **修复**：修复 Office 格式切换后缀叠加、7z 目录元数据、旧版 Windows SDK `NOMINMAX` 编译、CLI 参数边界及 Office 哈夫曼/CRC 校验问题。
+
+完整历史见 [CHANGELOG.md](CHANGELOG.md)。
 
 
 ## 🌈 Community

@@ -8,7 +8,7 @@
 
 ## 📥 ダウンロード
 
-- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
+- [GitHub Releases](https://github.com/Henglie/Evihcra/releases)（最新公開パッケージ：[v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)）
 - Windows x64 / x86 / ARM64、Linux x64 CLI、macOS Universal、Android テストパッケージ。完全パッケージは Evihcra 自身でエンコードし、前の 5 パッケージは約 **10 MiB**。3 ABI の Android APK 自体が 10 MiB を超えるため、Android 完全パッケージは約 **24 MiB**。`SHA256SUMS.txt` を添付。[macOS ビルド状況](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml)。
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · 抽出コード：`0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
@@ -18,7 +18,7 @@
 ## ✨ できること
 
 - ファイルやフォルダーから**元データより大きなアーカイブ**を作成。通常の展開ソフトで元のファイルに戻せます。
-- `300%` などの目標比率を指定し、到達可能なサイズと比率を確認してから作成。
+- `300%` などの目標比率または `10 MiB` などの目標サイズを指定し、到達可能な結果を確認してから作成。
 - 「最大化」で、現在のエンコードテンプレートの「非効率さ」を最大限に活用。DEFLATE は 1 バイトごとに 1 ブロック、各ブロックに RFC 1951 が許す最大幅の動的ヘッダーを使い、生ストリームで約 **28950%**。XZ は 1 バイトごとに SHA-256 チェック付きの Block 1 個で約 **6200%**。7z LZMA2 は 1 バイトごとに LZMA 符号化チャンク 1 個で約 **1200%**。
 - 読み書きと暗号化はストリーミング処理。入力・出力サイズ、メンバー数、ブロック数に既定の上限はなく、大きな ZIP は自動的に ZIP64 を使用。
 - ZIP、7z、gzip、zlib、XZ、およびフォルダー用の TAR 組み合わせ形式を作成。
@@ -33,7 +33,7 @@
 
 1. **Evihcra.exe** を開きます。
 2. ファイル／フォルダー追加ボタン、またはウィンドウへのドラッグ＆ドロップで入力を追加。
-3. 右側で形式、目標比率、パスワード保護方式を選択。
+3. 右側で形式、目標（`%` 比率またはバイト単位サイズ）、パスワード保護方式を選択。
 4. 下部で、まだ存在しない出力ファイル名を指定。
 5. サイズ見積もりボタンで元サイズ、出力サイズ、実際の比率を確認。
 6. 作成ボタンを押し、完了したら出力フォルダーを開いて通常のソフトで展開。
@@ -151,11 +151,13 @@ ZIP32 のサイズ、オフセット、項目数の範囲を超えると ZIP64 �
 
 ## 📝 更新内容
 
-### 0.1.2
+### 0.1.3
 
-- BZip2（約 522300%）、XZ マルチストリーム（約 11200%）、GZIP マルチメンバー（約 31000%）、Bloatli Brotli 膨張（約 96156%）を追加。
-- 起動時にシステム言語を検出し、不明な場合は英語にフォールバック。保存済み設定を優先。
-- `bz2` / `tar.bz2` / `br` / `tar.br` を追加。旧テンプレートの到達範囲内では 0.1.1 とバイト単位で同一。
+- **追加**：目標バイトサイズでの見積もり・作成（`--target-size` / `--size-tolerance` および各 GUI の単位切替、@bupt-lxc に感謝）。アーカイブ更新日時モード（`--mtime`：元ファイル／現在／カスタム／固定 `1980-01-01`）。
+- **改善**：Bloatli レベル 11 の最大膨張上限を引き上げ（@maxinglo に感謝）。ダウンストリーム `evihcra-bern` の謝辞およびパッケージ検証時の Android APK バージョン照合を追加。
+- **修正**：Windows の Office 拡張子重複、7z ディレクトリメタデータ、旧 Windows SDK の `NOMINMAX` ビルド、CLI 引数境界、Office 再符号化の Huffman/CRC 検証を修正。
+
+完全な履歴は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
 
 ## 🌈 コミュニティ

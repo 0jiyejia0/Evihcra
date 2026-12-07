@@ -8,7 +8,7 @@
 
 ## 📥 다운로드
 
-- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
+- [GitHub Releases](https://github.com/Henglie/Evihcra/releases) (최신 배포 패키지: [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2))
 - Windows x64 / x86 / ARM64, Linux x64 CLI, macOS Universal, Android 테스트 패키지. 전체 패키지는 Evihcra 자체로 인코딩하며 앞의 다섯 패키지는 약 **10 MiB**입니다. 3 ABI Android APK 자체가 10 MiB를 초과하므로 Android 전체 패키지는 약 **24 MiB**입니다. `SHA256SUMS.txt`를 제공합니다. [macOS 빌드 상태](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [바이두 넷디스크](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · 추출 코드: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
@@ -18,7 +18,7 @@
 ## ✨ 주요 기능
 
 - 파일이나 폴더를 **원본보다 큰 압축 파일**로 만듭니다. 일반 압축 해제 프로그램으로 원본을 복원할 수 있습니다.
-- `300%` 같은 목표 비율을 입력하고, 실제 가능한 크기와 비율을 미리 확인한 뒤 생성합니다.
+- `300%` 같은 목표 비율이나 `10 MiB` 같은 목표 크기를 입력하고, 도달 가능한 결과를 미리 확인한 뒤 생성합니다.
 - 최대화 옵션으로 현재 인코딩 템플릿의 ‘비효율’을 최대한 활용합니다. DEFLATE는 1바이트마다 블록 하나를 쓰고 각 블록에 RFC 1951이 허용하는 가장 넓은 동적 헤더를 붙여 원시 스트림 기준 약 **28950%**, XZ는 1바이트마다 SHA-256으로 검사하는 Block 하나를 써서 약 **6200%**, 7z LZMA2는 1바이트마다 LZMA 인코딩 청크 하나를 써서 약 **1200%**에 이릅니다.
 - 스트리밍 읽기·쓰기 및 암호화. 입력·출력 크기, 항목 수, 블록 수에 기본 상한이 없으며 큰 ZIP은 자동으로 ZIP64를 사용합니다.
 - ZIP, 7z, gzip, zlib, XZ와 폴더용 TAR 조합 형식을 생성합니다.
@@ -33,7 +33,7 @@
 
 1. **Evihcra.exe**를 엽니다.
 2. 파일/폴더 추가 버튼을 누르거나 창으로 끌어다 놓습니다.
-3. 오른쪽에서 형식, 목표 비율, 암호화 방식을 선택합니다.
+3. 오른쪽에서 형식, 목표(`%` 비율 또는 바이트 단위 크기), 암호화 방식을 선택합니다.
 4. 아래에서 아직 존재하지 않는 출력 파일명을 지정합니다.
 5. 크기 예측 버튼으로 원본 크기, 출력 크기, 실제 비율을 확인합니다.
 6. 생성 버튼을 누릅니다. 완료 후 출력 폴더를 열어 일반 프로그램으로 압축을 풉니다.
@@ -151,11 +151,13 @@ ZIP32의 크기, 오프셋, 항목 수 범위를 넘으면 자동으로 ZIP64를
 
 ## 📝 변경 사항
 
-### 0.1.2
+### 0.1.3
 
-- BZip2(약 522300%), 다중 스트림 XZ(약 11200%), 다중 Member GZIP(약 31000%), Bloatli Brotli 팽창(약 96156%) 추가.
-- 시작 시 시스템 언어를 감지하며, 알 수 없으면 영어로 대체합니다. 저장된 설정이 우선됩니다.
-- `bz2` / `tar.bz2` / `br` / `tar.br` 추가. 이전 템플릿 도달 범위 내 출력은 0.1.1과 바이트 단위로 동일.
+- **추가**: 목표 바이트 크기 기반 계획·생성(`--target-size` / `--size-tolerance` 및 각 GUI 단위 선택, @bupt-lxc 기여). 아카이브 수정 시간 모드(`--mtime`: 원본 / 현재 / 사용자 지정 / 고정 `1980-01-01`).
+- **개선**: Bloatli 레벨 11 최대 팽창 상한 향상(@maxinglo 기여). 다운스트림 `evihcra-bern` 감사 표기 및 패키징 시 Android APK 버전 일치 검사 추가.
+- **수정**: Windows Office 확장자 중복, 7z 디렉터리 메타데이터, 구 Windows SDK `NOMINMAX` 빌드, CLI 인수 경계, Office 재인코딩 Huffman/CRC 검증 수정.
+
+전체 기록은 [CHANGELOG.md](CHANGELOG.md)를 참고하세요.
 
 
 ## 🌈 커뮤니티

@@ -8,14 +8,14 @@
 
 ## 📥 Download
 
-- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
+- [GitHub Releases](https://github.com/Henglie/Evihcra/releases) (latest published packages: [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2))
 - Windows x64 / x86 / ARM64, Linux x64 CLI, macOS Universal and an Android test package. Evihcra encodes the complete packages itself: about **10 MiB** for the first five. The three-ABI Android APK already exceeds 10 MiB, so its complete package is about **24 MiB**. Includes `SHA256SUMS.txt`. [macOS build status](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · Access code: `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
 
 <p align="center"><img src="docs/images/main-en.png" width="96%" alt="Evihcra creates a ZIP archive at a target ratio of 300%" /></p>
 
-**Version 0.1.2** · [Henglie/Evihcra](https://github.com/Henglie/Evihcra)
+**Version 0.1.3** · [Henglie/Evihcra](https://github.com/Henglie/Evihcra)
 
 ## ✨ What it does
 
@@ -155,7 +155,7 @@ Exit codes: `0` success, `2` invalid arguments or constraints, `3` runtime error
 - Optional caller-selected limits remain available as `--max-input-mib`, `--max-output-mib` and `--max-blocks`; all default to `0` (unlimited).
 - Real checks include an input larger than 4 GiB producing a roughly 7.5 GiB ZIP64 with independent extraction, and a ZIP64 containing 65,536 members. Payload memory stays bounded; names and directory metadata still grow with entry count.
 - Maximization applies to the current template and any explicitly selected task limits, with no claim of a global mathematical optimum. Multi-file ratio or byte-size planning does not guarantee the globally nearest result.
-- File bytes, paths and empty directories are preserved; original timestamps, ACLs and other filesystem metadata are not fully retained.
+- File bytes, paths and empty directories are preserved; archive modification time is configurable (`--mtime`), while ACLs and other filesystem metadata are not retained.
 - **33100% is a coarse bound for raw DEFLATE, not a generally attainable Maximize setting.** Each Maximize DEFLATE block carries only 1 byte: all 286 literal/length and 30 distance code lengths are written with 7-bit code-length codes, and the end-of-block code and the literal take 15 bits each, for 2316 bits per byte and a raw stream approaching 28950%. When every block must carry at least one byte, this is the upper bound for RFC 1951 dynamic blocks; container overhead is extra, and complete tiny archives can exceed that ratio. A 1-byte input named `one.bin` produces a valid 402-byte ZIP (40200%) that passes Python, Info-ZIP and 7-Zip extraction. Targets within the old template's reach produce output byte-identical to 0.1.1; the widest headers, LZMA-coded chunks and multi-Block XZ only kick in beyond that. Multi-Block XZ uses SHA-256 checks, so decoders that only support CRC checks (such as Rust's lzma-rs 0.3) cannot read it; because the XZ Index cannot exceed 16 GiB, the Block count stops growing at about 8.6 billion. Extreme streams pass independent decoding in 1/7/97/65536-byte input chunks, and deliberately truncated streams fail completion checks. Middleware must drain unconsumed input and verify EOF, checksums and file length. The reported original archive/middleware is unavailable, so its root cause is unconfirmed.
 - Windows x64/x86 have runtime checks; GUI validation is primarily on x64. Windows ARM64 is cross-compiled and untested on target hardware. Android JNI output/Unicode checks pass on an Android 13 x86_64 emulator, with ARM hardware acceptance pending. macOS remote build/runtime/package evidence is in Actions; Linux provides the creation CLI and an optional native Qt 6 Bloatli opener.
 
@@ -171,11 +171,13 @@ The complete package includes [`实验文件/`](实验文件/) (experiment files
 
 ## 📝 Changes
 
-### 0.1.2
+### 0.1.3
 
-- Added BZip2 (~522300%), multi-stream XZ (~11200%), multi-member GZIP (~31000%) and Bloatli Brotli expansion (~96156%).
-- System language is detected at startup; unknown locales fall back to English, saved preferences win.
-- New `bz2` / `tar.bz2` / `br` / `tar.br` formats; in-reach targets stay byte-identical to 0.1.1.
+- **Added**: Target archive byte-size planning and creation (`--target-size` / `--size-tolerance` and GUI unit selectors, thanks to @bupt-lxc); archive modification time modes (`--mtime`: source, now, custom, or fixed `1980-01-01`).
+- **Improved**: Higher Bloatli level-11 expansion ceiling (thanks to @maxinglo); added downstream `evihcra-bern` acknowledgement and Android APK version checks during packaging.
+- **Fixed**: Repeated Office filename suffixes on Windows, 7z directory metadata, older Windows SDK `NOMINMAX` GDI+ build, CLI option boundaries, and stricter Office Huffman/CRC validation.
+
+See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 
 
 ## 🌈 Community

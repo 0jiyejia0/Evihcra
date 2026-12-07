@@ -8,7 +8,7 @@
 
 ## 📥 Téléchargement
 
-- [GitHub Releases · v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2)
+- [GitHub Releases](https://github.com/Henglie/Evihcra/releases) (derniers paquets publiés : [v0.1.2](https://github.com/Henglie/Evihcra/releases/tag/v0.1.2))
 - Windows x64 / x86 / ARM64, CLI Linux x64, macOS Universal et paquet de test Android. Evihcra encode lui-même les paquets complets : environ **10 MiB** pour les cinq premiers. L’APK Android à trois ABI dépasse déjà 10 MiB ; son paquet complet fait donc environ **24 MiB**. Fichier `SHA256SUMS.txt` fourni. [État de la compilation macOS](https://github.com/Henglie/Evihcra/actions/workflows/macos.yml).
 - [Baidu Netdisk](https://pan.baidu.com/s/1EH207Hm-uszWzZke2Tq7gg?pwd=0000) · Code d’accès : `0000`
 - [Quark Drive](https://pan.quark.cn/s/886145399d4d)
@@ -18,7 +18,7 @@
 ## ✨ Fonctionnalités
 
 - Créer, à partir de fichiers ou de dossiers, des **archives plus grosses que les données d’origine**, que les logiciels d’extraction habituels peuvent restaurer.
-- Saisir un ratio cible, par exemple `300%`, estimer la taille et le ratio atteignables, puis créer le fichier.
+- Saisir un ratio cible (ex. `300%`) ou une taille cible (ex. `10 MiB`), estimer le résultat atteignable, puis créer le fichier.
 - Choisir la maximisation pour pousser l’« inefficacité » du modèle d’encodage actuel : DEFLATE avec un bloc par octet, chacun portant l’en-tête dynamique le plus large permis par la RFC 1951, environ **28950%** en flux brut ; XZ avec un Block vérifié par SHA-256 par octet, environ **6200%** ; LZMA2 de 7z avec un bloc codé LZMA par octet, environ **1200%**.
 - Lire, écrire et chiffrer en flux, sans plafond par défaut sur les tailles d’entrée/sortie, le nombre d’entrées ou de blocs. Les grands ZIP utilisent automatiquement ZIP64.
 - Produire des ZIP, 7z, gzip, zlib, XZ et des combinaisons TAR pour les dossiers.
@@ -33,7 +33,7 @@ Pour étudier le surcoût d’encodage, préparer des archives de test, expérim
 
 1. Ouvrir **Evihcra.exe**.
 2. Ajouter des fichiers ou un dossier avec les boutons, ou les déposer dans la fenêtre.
-3. Choisir à droite le format, le ratio cible et la protection par mot de passe.
+3. Choisir à droite le format, la cible (ratio `%` ou taille en octets) et la protection par mot de passe.
 4. Choisir en bas un fichier de sortie qui n’existe pas encore.
 5. Lancer l’estimation pour consulter les tailles d’origine et de sortie ainsi que le ratio réel.
 6. Lancer la création, puis ouvrir le dossier de sortie et extraire avec un logiciel habituel.
@@ -151,11 +151,13 @@ Si cette expérience un peu absurde vous plaît, le bouton de soutien dans la fe
 
 ## 📝 Nouveautés
 
-### 0.1.2
+### 0.1.3
 
-- Ajout de BZip2 (~522300%), XZ multi-flux (~11200%), GZIP multi-membres (~31000%) et Bloatli Brotli (~96156%).
-- Détection de la langue système au démarrage ; repli vers l’anglais si inconnue, préférence enregistrée prioritaire.
-- Nouveaux formats `bz2` / `tar.bz2` / `br` / `tar.br` ; sortie identique octet pour octet à 0.1.1 dans l’ancienne portée.
+- **Ajouts** : planification et création selon une taille cible en octets (`--target-size` / `--size-tolerance` et sélecteur d’unité dans les interfaces, merci à @bupt-lxc) ; modes d’horodatage d’archive (`--mtime` : source, actuel, personnalisé ou fixe `1980-01-01`).
+- **Améliorations** : plafond d’expansion Bloatli niveau 11 relevé (merci à @maxinglo) ; ajout du projet aval `evihcra-bern` aux remerciements et vérification de version de l’APK Android lors de l’empaquetage.
+- **Corrections** : extensions Office dupliquées sous Windows, métadonnées de dossiers 7z, compilation GDI+ sous `NOMINMAX`, cas limites d’arguments CLI et validation Huffman/CRC lors du réencodage Office.
+
+Historique complet dans [CHANGELOG.md](CHANGELOG.md).
 
 
 ## 🌈 Communauté
