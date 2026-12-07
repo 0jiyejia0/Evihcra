@@ -307,6 +307,58 @@ int main() {
                   "Multi-file DEFLATE ZIP plan stays within the maximum byte target");
         }
 
+        auto make_sparse_inputs = [&](int count, std::size_t stem_length, char first_letter,
+                                      std::uint64_t bytes) {
+            std::vector<fs::path> inputs;
+            for (int i = 0; i < count; ++i) {
+                const auto path = directory / (std::string(stem_length, first_letter + i) + ".bin");
+                check(static_cast<bool>(std::ofstream(path, std::ios::binary)), "Create sparse source");
+                fs::resize_file(path, bytes, resize_error);
+                if (resize_error)
+                    break;
+                inputs.push_back(path);
+            }
+            return inputs;
+        };
+        auto check_max_target = [&](const Options &options, const char *message) {
+            if (resize_error) {
+                std::cout << "Skipped " << message << " (" << resize_error.message() << ")\n";
+                return;
+            }
+            const auto plan = plan_archive(options);
+            check(plan.archive_size <= static_cast<std::uint64_t>(INT64_MAX) && plan.size_error <= 0,
+                  message);
+        };
+
+        Options max_target;
+        max_target.target_size = INT64_MAX;
+        max_target.format = "zip";
+        max_target.codec = "deflate";
+        max_target.output = directory / "max-deflate.zip";
+        max_target.inputs = make_sparse_inputs(2, 176, 'a', 1ull << 54);
+        check_max_target(max_target, "DEFLATE ZIP plan with two 16 PiB inputs stays within INT64_MAX");
+
+        max_target.format = "7z";
+        max_target.output = directory / "max-deflate.7z";
+        if (!resize_error) {
+            for (const char *name : {"empty-a.bin", "empty-b.bin"}) {
+                const auto path = directory / name;
+                check(static_cast<bool>(std::ofstream(path, std::ios::binary)), "Create empty 7z source");
+                max_target.inputs.push_back(path);
+            }
+        }
+        check_max_target(max_target, "DEFLATE 7z plan with two 16 PiB inputs and two empty files stays within INT64_MAX");
+
+        max_target.format = "zip";
+        max_target.codec = "bzip2";
+        max_target.output = directory / "max-bzip2.zip";
+        max_target.inputs = make_sparse_inputs(2, 211, 'p', 1ull << 51);
+        check_max_target(max_target, "BZip2 ZIP plan with two 2 PiB inputs stays within INT64_MAX");
+
+        max_target.output = directory / "max-single-bzip2.zip";
+        max_target.inputs = make_sparse_inputs(1, 236, 's', (1ull << 51) + 11);
+        check_max_target(max_target, "BZip2 ZIP plan with one 2 PiB plus 11 byte input stays within INT64_MAX");
+
         by_size.target_size = parse_byte_size("2MiB");
         by_size.max_output = 1024 * 1024;
         check_error([&] { plan_archive(by_size); }, "output_budget", "Byte targets respect output limits");

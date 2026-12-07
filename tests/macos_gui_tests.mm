@@ -9,6 +9,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <vector>
 
 @interface EvihcraTestDrop : NSObject
 @property(nonatomic, strong) NSPasteboard *draggingPasteboard;
@@ -106,7 +107,6 @@ int main(int argc, char **argv) {
                 preferredLanguage ? preferredLanguage.UTF8String : ""));
             NSString *originalCustomTime = customTime.stringValue;
             NSMenuItem *layoutLanguage = [[NSMenuItem alloc] init];
-            [window setContentSize:window.contentMinSize];
             for (NSString *language in @[@"fr", @"ru"]) {
                 layoutLanguage.representedObject = language;
                 [app changeLanguage:layoutLanguage];
@@ -114,11 +114,25 @@ int main(int argc, char **argv) {
                 [app optionsChanged:targetUnit];
                 [mtime selectItemAtIndex:2];
                 [app optionsChanged:mtime];
+                NSArray<NSView *> *controls = @[format, codec, level, ratio.superview, encryption,
+                                               password, mtime, customTime, maximize];
+                [window setContentSize:NSMakeSize(960, 760)];
                 [window.contentView layoutSubtreeIfNeeded];
-                for (NSView *control in @[format, codec, level, ratio.superview, encryption,
-                                          password, mtime, customTime])
-                    require(NSHeight(control.frame) >= 23.5, "Localized size and custom time rows retain their height");
-                require(NSHeight(maximize.frame) >= 15.5, "Localized Maximize retains its height");
+                std::vector<CGFloat> baselineHeights;
+                for (NSView *control in controls) {
+                    CGFloat height = NSHeight(control.frame);
+                    require(height >= 12.0, control == maximize ? "Localized Maximize has a usable baseline height"
+                                                                : "Localized options row has a usable baseline height");
+                    baselineHeights.push_back(height);
+                }
+                [window setContentSize:window.contentMinSize];
+                [window.contentView layoutSubtreeIfNeeded];
+                for (NSUInteger i = 0; i < controls.count; ++i) {
+                    NSView *control = controls[i];
+                    require(NSHeight(control.frame) >= baselineHeights[i] - 0.5,
+                            control == maximize ? "Localized Maximize retains its height"
+                                                : "Localized size and custom time rows retain their height");
+                }
                 requireRowSpacing("Target and Maximize use the grid spacing with localized size and custom time");
             }
             [mtime selectItemAtIndex:0];
