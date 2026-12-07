@@ -300,8 +300,6 @@ int run(const std::vector<std::string> &args) {
             } else if (a == "--size-tolerance" || a.rfind("--size-tolerance=", 0) == 0) {
                 auto value = a == "--size-tolerance" ? val() : a.substr(a.find('=') + 1);
                 auto bytes = parse_byte_size(value, true);
-                if (bytes > static_cast<std::uint64_t>(INT64_MAX))
-                    throw Error("size_overflow");
                 o.size_tolerance = static_cast<std::int64_t>(bytes);
                 explicit_size_tolerance = true;
             } else if (a == "--max-blocks")
@@ -341,11 +339,22 @@ int run(const std::vector<std::string> &args) {
             else
                 o.inputs.push_back(fs::u8path(a));
         }
-        if ((o.maximize && (explicit_target || explicit_target_size)) ||
-            (explicit_target_size && (o.pure || explicit_target || explicit_tolerance)) ||
-            (explicit_size_tolerance && !explicit_target_size) || (ask && piped) ||
-            !supported_language(lang))
-            throw Error("argument");
+        if (!supported_language(lang))
+            throw Error("argument", "--lang");
+        if (ask && piped)
+            throw Error("argument", "--ask-password / --password-stdin");
+        if (explicit_target && explicit_target_size)
+            throw Error("argument", "--target / --target-size");
+        if (o.maximize && explicit_target)
+            throw Error("argument", "--maximize / --target");
+        if (o.maximize && explicit_target_size)
+            throw Error("argument", "--maximize / --target-size");
+        if (o.pure && explicit_target_size)
+            throw Error("argument", "--pure / --target-size");
+        if (explicit_tolerance && explicit_target_size)
+            throw Error("argument", "--tolerance / --target-size");
+        if (explicit_size_tolerance && !explicit_target_size)
+            throw Error("argument", "--size-tolerance");
         if (!specified && !o.output.empty())
             o.format = infer(o.output);
         if (o.format == "br" || o.format == "tar.br") {

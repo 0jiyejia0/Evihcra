@@ -171,7 +171,7 @@ class WorkModel(application: Application) : AndroidViewModel(application) {
             ratio = 300.0
             targetBytes = 0L
         } else if (usingSize()) {
-            val parsed = Native.parseByteSize(target.trim() + targetUnit)
+            val parsed = Native.parseByteSize("${target.trim()} $targetUnit")
             if (parsed == -2L) {
                 message = t("size_overflow")
                 return

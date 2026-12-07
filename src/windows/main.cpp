@@ -308,7 +308,7 @@ void font() {
     app.appearance.dpi = app.dpi;
     for (auto &[id, h] : app.c)
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(app.appearance.font), TRUE);
-    for (int id : {Format, Codec, Level, Encryption, TimeMode}) {
+    for (int id : {Format, Codec, Level, Encryption, TimeMode, TargetUnit}) {
         SendMessageW(app.c.at(id), CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), px(21));
         SendMessageW(app.c.at(id), CB_SETITEMHEIGHT, 0, px(23));
     }
@@ -335,7 +335,7 @@ void update_theme() {
     ListView_SetBkColor(list, t.surface);
     ListView_SetTextBkColor(list, t.surface);
     ListView_SetTextColor(list, t.foreground);
-    for (int id : {Format, Codec, Level, Encryption, TimeMode, Maximum})
+    for (int id : {Format, Codec, Level, Encryption, TimeMode, TargetUnit, Maximum})
         SetWindowTheme(app.c.at(id), L"", L"");
     SendMessageW(app.c.at(Progress), PBM_SETBARCOLOR, 0, t.accent);
     RedrawWindow(app.window, nullptr, nullptr,
@@ -529,7 +529,7 @@ int side_height() {
     bool codec = selected_format() == "7z", level = selected_bloatli(),
          password = (selected_format() == "zip" || codec) && selection(Encryption) > 0,
          customTime = selected_has_mtime() && selection(TimeMode) == 2;
-    return 334 + (codec ? 30 : 0) + (level ? 30 : 0) + (password ? 30 : 0) +
+    return 374 + (codec ? 30 : 0) + (level ? 30 : 0) + (password ? 30 : 0) +
            (customTime ? 30 : 0);
 }
 void layout_side() {
@@ -586,13 +586,14 @@ void layout_side() {
     if (level)
         row(LLevel, Level);
     put(LTarget, 12, y + 2, labelWidth - 4, 21);
-    int targetW = app.lang == "zh" ? 58 : 64, unitW = 58;
+    int unitW = 72, targetW = std::max(48, fieldWidth - unitW - 6);
     put(Target, fieldX, y, targetW, 24);
-    put(TargetUnit, fieldX + targetW + 4, y, unitW, 180);
-    put(Maximum, fieldX + targetW + unitW + 10, y, fieldWidth - targetW - unitW - 10, 24);
+    put(TargetUnit, fieldX + targetW + 6, y, unitW, 180);
     y += 30;
-    put(LRatio, 12, y, width - 24, 18);
-    y += 22;
+    put(Maximum, fieldX, y, fieldWidth, 22);
+    y += 26;
+    put(LRatio, 12, y, width - 24, 32);
+    y += 36;
     row(LEncryption, Encryption);
     if (password) {
         put(LPassword, 12, y + 2, labelWidth - 4, 21);
@@ -633,7 +634,7 @@ void layout() {
     RECT r{};
     GetClientRect(app.window, &r);
     int width = MulDiv(r.right, 96, app.dpi), height = MulDiv(r.bottom, 96, app.dpi);
-    int sideWidth = app.lang == "zh" ? 286 : 344, sideX = width - 10 - sideWidth,
+    int sideWidth = app.lang == "zh" ? 260 : 330, sideX = width - 10 - sideWidth,
         leftWidth = sideX - 20;
     int bodyHeight = std::max(80, height - 122);
     std::vector<Placement> positions;
@@ -865,9 +866,10 @@ void controls() {
         add(id, L"STATIC", SS_OWNERDRAW, true);
         ShowWindow(app.c.at(id), SW_HIDE);
     }
-    for (int id : {LFormat, LCodec, LLevel, LTarget, LRatio, LEncryption, LPassword, LTimeMode,
+    for (int id : {LFormat, LCodec, LLevel, LTarget, LEncryption, LPassword, LTimeMode,
                    LCustomTime, LOriginal, LPacked, LActual})
         add(id, L"STATIC", SS_LEFTNOWORDWRAP | SS_CENTERIMAGE, true);
+    add(LRatio, L"STATIC", SS_LEFT, true);
     for (int id : {OriginalValue, PackedValue, RatioValue})
         add(id, L"STATIC", SS_RIGHT | SS_CENTERIMAGE, true);
     for (int id : {Format, Codec, Level, Encryption, TimeMode, TargetUnit})
@@ -1564,7 +1566,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
     UINT dpi = GetDpiForSystem();
     constexpr DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
-    RECT frame{0, 0, MulDiv(860, dpi, 96), MulDiv(524, dpi, 96)};
+    RECT frame{0, 0, MulDiv(860, dpi, 96), MulDiv(564, dpi, 96)};
     AdjustWindowRectExForDpi(&frame, style, FALSE, WS_EX_CONTROLPARENT, dpi);
     int width = std::min(frame.right - frame.left, work.right - work.left),
         height = std::min(frame.bottom - frame.top, work.bottom - work.top);

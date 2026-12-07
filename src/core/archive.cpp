@@ -1185,11 +1185,14 @@ Plan plan_archive(const Options &o, const Control &control) {
     p.streams.resize(is_zip(o) || is_seven(o) ? p.members.size() : 1);
     for (auto &stream : p.streams)
         stream = {0, 0, 0};
-    const double desired = by_size ? static_cast<double>(*o.target_size)
+    // Clamp byte targets below 2^63 so double conversion never overshoots INT64_MAX;
+    // size mode compares exact integer byte distances (underlying planners take double,
+    // so targets above 2^53 bytes still have double-precision step granularity).
+    const double max_desired = std::nextafter(static_cast<double>(MaxArchiveSize), 0.0);
+    const double desired = by_size ? std::min(static_cast<double>(*o.target_size), max_desired)
                                    : static_cast<double>(p.source_size) * (o.target / 100.0);
     if (!std::isfinite(desired))
         throw Error("size_overflow");
-    // Size mode compares exact integer byte distances to avoid float rounding on large targets.
     auto ratio_error = [&](std::uint64_t size) {
         return std::abs(static_cast<long double>(size) - desired);
     };
@@ -1231,7 +1234,7 @@ Plan plan_archive(const Options &o, const Control &control) {
         auto available = desired;
         if (!is_xz(o) && !is_gzip(o) && !is_brotli(o)) {
             const auto overhead = size_of(p, o) - raw_size(p);
-            available = by_size ? byte_delta(*o.target_size, overhead)
+            available = by_size ? std::min(byte_delta(*o.target_size, overhead), desired)
                                 : desired - static_cast<double>(overhead);
         }
         for (std::size_t i = 0; i < p.streams.size(); ++i) {
@@ -1320,6 +1323,7 @@ Plan plan_archive(const Options &o, const Control &control) {
                     wanted = *o.target_size >= p.archive_size
                                  ? static_cast<double>(previous.packed_size + delta)
                                  : byte_delta(previous.packed_size, delta);
+                    wanted = std::min(wanted, desired);
                 } else {
                     wanted = static_cast<double>(previous.packed_size) +
                              desired - static_cast<double>(p.archive_size);

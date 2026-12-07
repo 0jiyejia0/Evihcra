@@ -102,7 +102,7 @@ evihcra-cli decompress folder.tar.br
 tar -xf folder.tar
 ```
 
-CLI 在没有显式目标时按所选等级生成。可同时给出 `--target` 和 `--tolerance`，目标仍是百分比。裸 `.br` 只保存内容，恢复文件名来自去掉 `.br` 的输入名或 `-o`。解码器会检查完整流和结束位置；Brotli 格式本身没有内容校验和。Linux 桌面打开器支持在文件管理器中双击、选择恢复位置，并将保存好的 TAR 交给系统归档管理器。[构建与桌面安装](CONTRIBUTING.md#bloatli-linux)
+CLI 在没有显式目标时按所选等级生成。可配合 `--target` 与 `--tolerance` 指定目标百分比，或配合 `--target-size` 与 `--size-tolerance` 指定目标体积。裸 `.br` 只保存内容，恢复文件名来自去掉 `.br` 的输入名或 `-o`。解码器会检查完整流和结束位置；Brotli 格式本身没有内容校验和。Linux 桌面打开器支持在文件管理器中双击、选择恢复位置，并将保存好的 TAR 交给系统归档管理器。[构建与桌面安装](CONTRIBUTING.md#bloatli-linux)
 
 ## 🖼️ 界面预览
 

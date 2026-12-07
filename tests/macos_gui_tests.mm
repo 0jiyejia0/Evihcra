@@ -189,6 +189,27 @@ int main(int argc, char **argv) {
             [targetUnit selectItemWithTitle:@"MB"];
             [app optionsChanged:targetUnit];
             require([ratio.stringValue isEqualToString:@"200"], "Returning to size mode restores the saved value");
+
+            [targetUnit selectItemWithTitle:@"B"];
+            [app optionsChanged:targetUnit];
+            ratio.stringValue = @"10K";
+            [app start:preview];
+            require(progress.hidden && !cancel.enabled &&
+                        [status.stringValue isEqualToString:localized("en", "number")],
+                    "A unit in the byte input fails synchronously");
+            ratio.stringValue = @"10.5";
+            [app start:preview];
+            require(progress.hidden && !cancel.enabled &&
+                        [status.stringValue isEqualToString:localized("en", "number")],
+                    "A fractional byte target fails synchronously");
+            [targetUnit selectItemWithTitle:@"GiB"];
+            [app optionsChanged:targetUnit];
+            ratio.stringValue = @"999999999999";
+            [app start:preview];
+            require(progress.hidden && !cancel.enabled &&
+                        [status.stringValue isEqualToString:localized("en", "size_overflow")],
+                    "An oversized GiB target fails synchronously");
+            ratio.stringValue = @"200";
             [targetUnit selectItemWithTitle:@"%"];
             [app optionsChanged:targetUnit];
 

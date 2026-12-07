@@ -289,7 +289,7 @@ std::string text(const std::string &key, const std::string &language) {
         {"document_method", {"不支持该文档 ZIP 的加密或压缩方式。", "Unsupported document ZIP encryption or compression method."}},
         {"document_signed", {"暂不重写带数字签名的 OPC 文档。", "Rewriting digitally signed OPC documents is not supported."}},
         {"document_encryption", {"ZIP 加密会使 Office 文档无法直接打开。", "ZIP encryption prevents direct opening in Office."}},
-        {"help_intro", {"添加文件，选择输出格式和比例，再预估或生成。\n比例 = 产物字节 / 原始字节 × 100。每个块都承载真实数据。\nOffice 格式重编码一个现有文档的内部 ZIP。\n33100% 是单层原始 DEFLATE 流的旧粗估。", "Add files, select an output format and ratio, then preview or create.\nRatio = output bytes / original bytes × 100. Every block carries real data.\nOffice formats reencode the internal ZIP of one existing document.\n33100% is an older coarse estimate for a single raw DEFLATE stream."}},
+        {"help_intro", {"添加文件，选择输出格式并设定目标比例或大小，再预估或生成。\n比例 = 产物字节 / 原始字节 × 100。每个块都承载真实数据。\nOffice 格式重编码一个现有文档的内部 ZIP。\n33100% 是单层原始 DEFLATE 流的旧粗估。", "Add files, select an output format and a target ratio or size, then preview or create.\nRatio = output bytes / original bytes × 100. Every block carries real data.\nOffice formats reencode the internal ZIP of one existing document.\n33100% is an older coarse estimate for a single raw DEFLATE stream."}},
         {"help",
          {"用法：evihcra-cli <create|plan> 输入… -o 输出 [选项]\n  --format "
           "zip|7z|gzip|zlib|xz|br|tar.gz|tar.xz|tar.zlib|tar.br\n  --target 300       产物/原始字节 × 100\n  "

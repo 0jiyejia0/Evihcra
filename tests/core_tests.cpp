@@ -130,6 +130,12 @@ int main() {
         auto bz_mid = plan_bzip2(64, 64 * 2000, 0, false, false);
         check(encode_bzip2(Bytes(64, 13), bz_mid).size() == bz_mid.packed_size,
               "BZip2 mid-range target encodes to exact planned size");
+        const auto huge_bzip2_input = 1ull << 51;
+        const auto bz_at_limit = plan_bzip2(huge_bzip2_input, static_cast<double>(INT64_MAX),
+                                           0, false, false);
+        check(bz_at_limit.packed_size <= static_cast<std::uint64_t>(INT64_MAX) &&
+                  bz_at_limit.packed_size > huge_bzip2_input,
+              "BZip2 plan near INT64_MAX stays within the signed size limit");
         check(encode_lzma2({}, plan_lzma2(0, 0, 1, false, false)) == Bytes{0}, "Empty LZMA2 EOS");
         const auto large = (1ull << 32) + 257;
         auto unlimited = plan_deflate(large, 0, 0, true, false);
@@ -260,6 +266,26 @@ int main() {
         const auto high = plan_archive(by_size);
         check(high.size_error == static_cast<std::int64_t>(high.archive_size) - INT64_MAX,
               "An unreachable high byte target yields an exact negative error");
+
+        const auto sparse_source = directory / "sparse-bzip2.bin";
+        check(static_cast<bool>(std::ofstream(sparse_source, std::ios::binary)),
+              "Create sparse BZip2 source");
+        std::error_code resize_error;
+        fs::resize_file(sparse_source, huge_bzip2_input, resize_error);
+        if (resize_error) {
+            std::cout << "Skipped 2 PiB sparse BZip2 archive plan: " << resize_error.message() << '\n';
+        } else {
+            Options huge_bzip2;
+            huge_bzip2.inputs = {sparse_source};
+            huge_bzip2.output = directory / "huge.bz2";
+            huge_bzip2.format = "bz2";
+            huge_bzip2.target_size = INT64_MAX;
+            const auto huge_plan = plan_archive(huge_bzip2);
+            check(huge_plan.archive_size <= static_cast<std::uint64_t>(INT64_MAX) &&
+                      huge_plan.size_error <= 0,
+                  "BZip2 archive plan for a 2 PiB source stays within the maximum byte target");
+        }
+
         by_size.target_size = parse_byte_size("2MiB");
         by_size.max_output = 1024 * 1024;
         check_error([&] { plan_archive(by_size); }, "output_budget", "Byte targets respect output limits");

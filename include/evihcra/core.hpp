@@ -37,8 +37,9 @@ struct Options {
     // (system time), "custom" (parse custom_mtime), or "fixed" (1980-01-01 / 0).
     std::string mtime_mode = "source";
     std::string custom_mtime;
-    // Target output archive size in bytes; mutually exclusive with target,
-    // maximize and pure. Negative size_tolerance means nearest representable.
+    // Target output archive size in bytes (overrides target; mutually exclusive
+    // with maximize, pure and non-negative tolerance; CLI also rejects combining
+    // with --target). Set size_tolerance to -1 for the nearest representable size.
     std::optional<std::uint64_t> target_size;
     std::int64_t size_tolerance = -1;
 };

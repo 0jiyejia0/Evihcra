@@ -198,7 +198,10 @@ def main():
                 ("--size-tolerance=0",),
             ):
                 result = cli("plan", "payload.bin", "-o", "conflict.zip", *options, "--json")
-                assert result.returncode == 2 and json.loads(result.stderr)["error"] == "argument", options
+                error = json.loads(result.stderr)
+                assert result.returncode == 2 and error["error"] == "argument", options
+                detail = error["detail"]
+                assert detail and ("--target-size" in detail or "--size-tolerance" in detail), options
         record("conflicting CLI size options", conflicting_size_options)
 
         def empty_tar_target():

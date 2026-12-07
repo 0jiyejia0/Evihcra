@@ -555,10 +555,10 @@ struct Job {
         BOOL nextUsingSize = ![selection(_targetUnit) isEqualToString:@"%"];
         if (nextUsingSize != _usingSize) {
             if (nextUsingSize) {
-                _savedRatio = _ratio.stringValue;
+                _savedRatio = [_ratio.stringValue copy];
                 _ratio.stringValue = _savedSize;
             } else {
-                _savedSize = _ratio.stringValue;
+                _savedSize = [_ratio.stringValue copy];
                 _ratio.stringValue = _savedRatio;
             }
             _usingSize = nextUsingSize;
@@ -737,7 +737,7 @@ struct Job {
             NSString *separator = NSLocale.currentLocale.decimalSeparator;
             if (separator.length && ![separator isEqualToString:@"."] && ![value containsString:@"."])
                 value = [value stringByReplacingOccurrencesOfString:separator withString:@"."];
-            std::string size = [value stringByAppendingString:unit].UTF8String;
+            std::string size = [NSString stringWithFormat:@"%@ %@", value, unit].UTF8String;
             try {
                 options.target_size = evihcra::parse_byte_size(size, false);
             } catch (const evihcra::Error &error) {

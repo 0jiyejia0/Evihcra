@@ -97,7 +97,7 @@ evihcra-cli decompress folder.tar.br
 tar -xf folder.tar
 ```
 
-The CLI uses the chosen preset unless an explicit percentage target is supplied. Combine a level with `--target` and optionally `--tolerance`. Raw Brotli carries file content. The decoder strips `.br` for the output name or uses `-o`, checks stream completion and rejects trailing data. The format has no content checksum. The optional Linux desktop opener saves the decoded file and can open a restored TAR in the system archive manager. [Build and desktop integration](CONTRIBUTING.md#bloatli-linux)
+The CLI uses the chosen preset unless an explicit target is supplied. Combine a level with `--target` and optionally `--tolerance` (percentage), or with `--target-size` and optionally `--size-tolerance` (byte size). Raw Brotli carries file content. The decoder strips `.br` for the output name or uses `-o`, checks stream completion and rejects trailing data. The format has no content checksum. The optional Linux desktop opener saves the decoded file and can open a restored TAR in the system archive manager. [Build and desktop integration](CONTRIBUTING.md#bloatli-linux)
 
 ## 🖼️ Screenshots
 

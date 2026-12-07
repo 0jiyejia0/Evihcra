@@ -159,11 +159,24 @@ def main():
             assert win32gui.GetWindowText(control(114)) == "Create archive"
             assert "Created" in win32gui.GetWindowText(control(121))
             screenshot("gui-en-dark.png")
-            select(128, 2)
+            click(110)
+            assert not win32gui.IsWindowEnabled(control(109))
+            assert not win32gui.IsWindowEnabled(control(128))
+            click(110)
+            assert win32gui.IsWindowEnabled(control(109))
+            assert win32gui.IsWindowEnabled(control(128))
+            select(128, 1)
             assert edit_text(109) == "10"
-            win32gui.SendMessage(control(109), win32con.WM_SETTEXT, 0, "200")
             target_size_dest = root / "gui-target-size.zip"
             win32gui.SendMessage(control(105), win32con.WM_SETTEXT, 0, str(target_size_dest))
+            win32gui.SendMessage(control(109), win32con.WM_SETTEXT, 0, "10K")
+            click(113)
+            wait_until(lambda: win32gui.IsWindowEnabled(control(113)))
+            status = win32gui.GetWindowText(control(121))
+            assert status == "Enter a valid number and check mutually exclusive options.", status
+            assert not target_size_dest.exists()
+            select(128, 2)
+            win32gui.SendMessage(control(109), win32con.WM_SETTEXT, 0, "200")
             click(113)
             wait_until(lambda: win32gui.IsWindowEnabled(control(113)))
             status = win32gui.GetWindowText(control(121))
@@ -327,9 +340,9 @@ def main():
                 win32gui.PostMessage(focused or window, win32con.WM_KEYDOWN, win32con.VK_TAB, 0)
                 win32gui.PostMessage(focused or window, win32con.WM_KEYUP, win32con.VK_TAB, 0)
                 time.sleep(0.06)
-                if {100, 105, 107, 109, 110, 111, 113, 114, 123, 120}.issubset(seen):
+                if {100, 105, 107, 109, 128, 110, 111, 113, 114, 123, 120}.issubset(seen):
                     break
-            assert {100, 105, 107, 109, 110, 111, 113, 114, 123, 120}.issubset(seen), sequence
+            assert {100, 105, 107, 109, 128, 110, 111, 113, 114, 123, 120}.issubset(seen), sequence
             click(104)
             assert not win32gui.IsWindowEnabled(control(114))
             screenshot("gui-empty.png")

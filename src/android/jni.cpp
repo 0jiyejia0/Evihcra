@@ -83,10 +83,10 @@ Java_com_henglie_evihcra_Native_execute(JNIEnv *env, jobject, jobjectArray paths
             options.bloatli_quality = static_cast<int>(level);
         options.encryption = utf8(env, encryption);
         options.password = utf8(env, password);
-        if (!maximum && targetBytes > 0)
-            options.target_size = static_cast<std::uint64_t>(targetBytes);
-        else if (!maximum && targetBytes < 0)
+        if (targetBytes < 0)
             throw Error("number");
+        if (targetBytes > 0)
+            options.target_size = static_cast<std::uint64_t>(targetBytes);
         else
             options.target = target;
         options.maximize = maximum;
