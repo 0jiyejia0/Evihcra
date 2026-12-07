@@ -92,6 +92,11 @@ struct Job {
     std::string _language;
     NSPopUpButton *_format, *_codec, *_level, *_encryption, *_mtime;
     NSTextField *_ratio, *_customTime, *_name, *_suffix, *_folder, *_fileCount, *_status, *_sizes;
+    NSPopUpButton *_targetUnit;
+    NSTextField *_targetNote;
+    NSString *_savedRatio;
+    NSString *_savedSize;
+    BOOL _usingSize;
     NSGridRow *_customTimeRow;
     NSSecureTextField *_password;
     NSProgressIndicator *_progress;
@@ -204,6 +209,7 @@ struct Job {
 }
 
 - (void)updateLanguage {
+    [_labels setObject:(_usingSize ? @"size_brief" : @"ratio_brief") forKey:_targetNote];
     for (NSControl *control in _labels) {
         NSString *title = [self tr:[_labels objectForKey:control].UTF8String];
         if ([control isKindOfClass:NSButton.class])
@@ -223,7 +229,8 @@ struct Job {
     [_encryption setAccessibilityLabel:[self tr:"encryption_label"]];
     [_mtime setAccessibilityLabel:[self tr:"mtime_short"]];
     [_customTime setAccessibilityLabel:[self tr:"mtime_custom_short"]];
-    [_ratio setAccessibilityLabel:[self tr:"target_short"]];
+    [_targetUnit setAccessibilityLabel:[self tr:"target_unit"]];
+    [_ratio setAccessibilityLabel:[self tr:_usingSize ? "target_size_label" : "target_short"]];
     [_password setAccessibilityLabel:[self tr:"password_short"]];
     [_name setAccessibilityLabel:[self tr:"file_name"]];
     _password.placeholderString = [self tr:"password_not_saved"];
@@ -256,6 +263,9 @@ struct Job {
     (void)notification;
     _labels = [NSMapTable weakToStrongObjectsMapTable];
     _inputs = [[NSMutableArray alloc] init];
+    _savedRatio = @"300";
+    _savedSize = @"10";
+    _usingSize = NO;
     NSString *savedLanguage = [NSUserDefaults.standardUserDefaults stringForKey:@"language"];
     NSString *systemLanguage = NSLocale.preferredLanguages.firstObject;
     NSString *preferred = savedLanguage ? savedLanguage : systemLanguage;
@@ -263,11 +273,11 @@ struct Job {
     if (!evihcra::supported_language(_language))
         _language = "en";
 
-    _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 960, 560)
+    _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 960, 600)
                                          styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                                                    NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                                            backing:NSBackingStoreBuffered defer:NO];
-    _window.contentMinSize = NSMakeSize(880, 500);
+    _window.contentMinSize = NSMakeSize(880, 584);
     _window.delegate = self;
     _window.releasedWhenClosed = NO;
     [self buildContent];
@@ -337,9 +347,22 @@ struct Job {
     _encryption = [self popup];
     _mtime = [self popup];
 
-    _ratio = [NSTextField textFieldWithString:@"300"];
+    _ratio = [NSTextField textFieldWithString:_savedRatio];
     _ratio.delegate = self;
+    _targetUnit = [self popup];
+    for (NSString *unit in @[@"%", @"B", @"KiB", @"MiB", @"GiB", @"KB", @"MB", @"GB"])
+        addOption(_targetUnit, unit, unit);
+    [_targetUnit selectItemAtIndex:0];
+    [_targetUnit setContentHuggingPriority:NSLayoutPriorityDefaultHigh
+                           forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSStackView *target = stack(@[_ratio, _targetUnit], NSUserInterfaceLayoutOrientationHorizontal, 6);
+    // Keep the options rows and grid at their intrinsic height so extra window height stays below the pane.
+    [target setContentHuggingPriority:NSLayoutPriorityDefaultHigh
+                       forOrientation:NSLayoutConstraintOrientationVertical];
+    [_targetUnit.widthAnchor constraintEqualToConstant:74].active = YES;
     _maximize = [NSButton checkboxWithTitle:[self tr:"maximum"] target:self action:@selector(optionsChanged:)];
+    [_maximize setContentHuggingPriority:NSLayoutPriorityDefaultHigh
+                          forOrientation:NSLayoutConstraintOrientationVertical];
     [_labels setObject:@"maximum" forKey:_maximize];
     _password = [[NSSecureTextField alloc] init];
     _password.delegate = self;
@@ -350,26 +373,33 @@ struct Job {
         @[[self fieldLabel:"format_short" heading:NO], _format],
         @[[self fieldLabel:"codec_short" heading:NO], _codec],
         @[[self fieldLabel:"bloatli_level" heading:NO], _level],
-        @[[self fieldLabel:"target_short" heading:NO], _ratio],
+        @[[self fieldLabel:"target_value" heading:NO], target],
         @[[NSTextField labelWithString:@""], _maximize],
         @[[self fieldLabel:"encryption_label" heading:NO], _encryption],
         @[[self fieldLabel:"password_short" heading:NO], _password],
         @[[self fieldLabel:"mtime_short" heading:NO], _mtime],
         @[[self fieldLabel:"mtime_custom_short" heading:NO], _customTime]
     ]];
+    [grid setContentHuggingPriority:NSLayoutPriorityDefaultHigh
+                     forOrientation:NSLayoutConstraintOrientationVertical];
     _customTimeRow = [grid rowAtIndex:grid.numberOfRows - 1];
     grid.rowSpacing = 10;
     grid.columnSpacing = 12;
     [grid columnAtIndex:1].xPlacement = NSGridCellPlacementFill;
 
-    NSTextField *note = [self fieldLabel:"ratio_brief" heading:NO];
-    note.textColor = NSColor.secondaryLabelColor;
-    note.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-    NSStackView *pane = stack(@[[self fieldLabel:"archive_options" heading:YES], grid, note],
+    _targetNote = [self fieldLabel:"ratio_brief" heading:NO];
+    _targetNote.textColor = NSColor.secondaryLabelColor;
+    _targetNote.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+    _targetNote.maximumNumberOfLines = 0;
+    _targetNote.lineBreakMode = NSLineBreakByWordWrapping;
+    NSStackView *pane = stack(@[[self fieldLabel:"archive_options" heading:YES], grid, _targetNote],
                               NSUserInterfaceLayoutOrientationVertical, 14);
+    [pane setContentHuggingPriority:NSLayoutPriorityDefaultHigh
+                     forOrientation:NSLayoutConstraintOrientationVertical];
     [NSLayoutConstraint activateConstraints:@[
         [pane.widthAnchor constraintEqualToConstant:305],
-        [grid.widthAnchor constraintEqualToAnchor:pane.widthAnchor]
+        [grid.widthAnchor constraintEqualToAnchor:pane.widthAnchor],
+        [_targetNote.widthAnchor constraintEqualToAnchor:pane.widthAnchor]
     ]];
     return pane;
 }
@@ -481,7 +511,7 @@ struct Job {
     _addFiles.enabled = _addFolders.enabled = _browse.enabled = _format.enabled = !busy;
     _maximize.enabled = _name.enabled = _settings.enabled = !busy;
     _clear.enabled = !busy && _inputs.count;
-    _ratio.enabled = !busy && _maximize.state == NSControlStateValueOff;
+    _ratio.enabled = _targetUnit.enabled = !busy && _maximize.state == NSControlStateValueOff;
     _remove.enabled = !busy && _table.numberOfSelectedRows > 0;
     _codec.enabled = !busy && seven;
     _level.enabled = !busy && bloatli;
@@ -518,6 +548,24 @@ struct Job {
             _maximize.state = _inactiveMaximum;
             _inactiveMaximum = previous;
             _showingBloatli = bloatli;
+        }
+    }
+    if (sender == _targetUnit) {
+        // Keep ratio and byte-size text inputs independent across mode switches.
+        BOOL nextUsingSize = ![selection(_targetUnit) isEqualToString:@"%"];
+        if (nextUsingSize != _usingSize) {
+            if (nextUsingSize) {
+                _savedRatio = [_ratio.stringValue copy];
+                _ratio.stringValue = _savedSize;
+            } else {
+                _savedSize = [_ratio.stringValue copy];
+                _ratio.stringValue = _savedRatio;
+            }
+            _usingSize = nextUsingSize;
+            NSString *noteKey = _usingSize ? @"size_brief" : @"ratio_brief";
+            [_labels setObject:noteKey forKey:_targetNote];
+            _targetNote.stringValue = [self tr:noteKey.UTF8String];
+            [_ratio setAccessibilityLabel:[self tr:_usingSize ? "target_size_label" : "target_short"]];
         }
     }
     if (sender == _mtime && [selection(_mtime) isEqualToString:@"custom"] &&
@@ -674,12 +722,28 @@ struct Job {
         options.custom_mtime = _customTime.stringValue.UTF8String;
     options.maximize = _maximize.state == NSControlStateValueOn;
     if (!options.maximize) {
-        NSScanner *number = [NSScanner scannerWithString:_ratio.stringValue];
-        number.locale = NSLocale.currentLocale;
-        if (![number scanDouble:&options.target] || !number.isAtEnd ||
-            !std::isfinite(options.target) || options.target <= 0) {
-            _status.stringValue = [self tr:"number"];
-            return;
+        NSString *unit = selection(_targetUnit);
+        if ([unit isEqualToString:@"%"]) {
+            NSScanner *number = [NSScanner scannerWithString:_ratio.stringValue];
+            number.locale = NSLocale.currentLocale;
+            if (![number scanDouble:&options.target] || !number.isAtEnd ||
+                !std::isfinite(options.target) || options.target <= 0) {
+                _status.stringValue = [self tr:"number"];
+                return;
+            }
+        } else {
+            NSString *value = [_ratio.stringValue
+                stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            NSString *separator = NSLocale.currentLocale.decimalSeparator;
+            if (separator.length && ![separator isEqualToString:@"."] && ![value containsString:@"."])
+                value = [value stringByReplacingOccurrencesOfString:separator withString:@"."];
+            std::string size = [NSString stringWithFormat:@"%@ %@", value, unit].UTF8String;
+            try {
+                options.target_size = evihcra::parse_byte_size(size, false);
+            } catch (const evihcra::Error &error) {
+                _status.stringValue = [self tr:error.key.c_str()];
+                return;
+            }
         }
     }
     if (options.encryption != "none")
@@ -726,6 +790,10 @@ struct Job {
                          localized(language, "original_short"), archiveSize(plan.source_size),
                          localized(language, "archive_size"), archiveSize(plan.archive_size),
                          localized(language, "actual_ratio"), ratio];
+                if (job->options.target_size)
+                    sizes = [sizes stringByAppendingFormat:@"    ·    %@ %@%lld B",
+                             localized(language, "difference"), plan.size_error >= 0 ? @"+" : @"",
+                             static_cast<long long>(plan.size_error)];
             } catch (const evihcra::Error &error) {
                 failure = localized(language, error.key.c_str());
                 if (error.key != error.what())

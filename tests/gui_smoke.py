@@ -159,13 +159,46 @@ def main():
             assert win32gui.GetWindowText(control(114)) == "Create archive"
             assert "Created" in win32gui.GetWindowText(control(121))
             screenshot("gui-en-dark.png")
+            click(110)
+            assert not win32gui.IsWindowEnabled(control(109))
+            assert not win32gui.IsWindowEnabled(control(128))
+            click(110)
+            assert win32gui.IsWindowEnabled(control(109))
+            assert win32gui.IsWindowEnabled(control(128))
+            select(128, 1)
+            assert edit_text(109) == "10"
+            target_size_dest = root / "gui-target-size.zip"
+            win32gui.SendMessage(control(105), win32con.WM_SETTEXT, 0, str(target_size_dest))
+            win32gui.SendMessage(control(109), win32con.WM_SETTEXT, 0, "10K")
+            click(113)
+            wait_until(lambda: win32gui.IsWindowEnabled(control(113)))
+            status = win32gui.GetWindowText(control(121))
+            assert status == "Enter a valid number and check mutually exclusive options.", status
+            assert not target_size_dest.exists()
+            select(128, 2)
+            win32gui.SendMessage(control(109), win32con.WM_SETTEXT, 0, "200")
+            click(113)
+            wait_until(lambda: win32gui.IsWindowEnabled(control(113)))
+            status = win32gui.GetWindowText(control(121))
+            assert "预计产物" in status or "Estimated archive" in status, status
+            assert "+0 B" in status, status
+            assert not target_size_dest.exists()
+            click(114)
+            wait_until(lambda: win32gui.IsWindowEnabled(control(114)))
+            assert target_size_dest.exists(), win32gui.GetWindowText(control(121))
+            assert target_size_dest.stat().st_size == 204800
+            with zipfile.ZipFile(target_size_dest) as archive:
+                assert archive.read(source.name) == original
+            select(128, 0)
+            assert edit_text(109) == "300"
+
             # Format-dependent controls and default-window fit, including encrypted 7z.
             select(107, 1)
             select(111, 1)
             assert win32gui.IsWindowVisible(control(108))
             assert win32gui.IsWindowVisible(control(112))
             panel_rect = win32gui.GetWindowRect(control(150))
-            for identifier in (107, 108, 109, 110, 111, 112, 126, 113, 114, 116):
+            for identifier in (107, 108, 109, 128, 110, 111, 112, 126, 113, 114, 116):
                 rect = win32gui.GetWindowRect(control(identifier))
                 assert panel_rect[1] <= rect[1] < rect[3] <= panel_rect[3], (identifier, rect, panel_rect)
             screenshot("gui-en-dark-encrypted.png")
@@ -278,7 +311,7 @@ def main():
             output_button = win32gui.GetWindowRect(control(116))
             assert panel_rect[1] <= output_button[1] < output_button[3] <= panel_rect[3], (panel_rect, output_button)
             panel_width = win32gui.GetClientRect(control(150))[2]
-            for identifier in (109, 110, 111, 113, 114, 116):
+            for identifier in (109, 128, 110, 111, 113, 114, 116):
                 rect = win32gui.GetWindowRect(control(identifier))
                 assert rect[2] <= panel_rect[0] + panel_width + 1, (identifier, rect, panel_rect, panel_width)
             screenshot("gui-short-window.png")
@@ -307,9 +340,9 @@ def main():
                 win32gui.PostMessage(focused or window, win32con.WM_KEYDOWN, win32con.VK_TAB, 0)
                 win32gui.PostMessage(focused or window, win32con.WM_KEYUP, win32con.VK_TAB, 0)
                 time.sleep(0.06)
-                if {100, 105, 107, 109, 110, 111, 113, 114, 123, 120}.issubset(seen):
+                if {100, 105, 107, 109, 128, 110, 111, 113, 114, 123, 120}.issubset(seen):
                     break
-            assert {100, 105, 107, 109, 110, 111, 113, 114, 123, 120}.issubset(seen), sequence
+            assert {100, 105, 107, 109, 128, 110, 111, 113, 114, 123, 120}.issubset(seen), sequence
             click(104)
             assert not win32gui.IsWindowEnabled(control(114))
             screenshot("gui-empty.png")
@@ -318,6 +351,7 @@ def main():
             assert process.returncode == 0
         report = {"status": "PASS", "exe_sha256": hashlib.sha256(args.exe.read_bytes()).hexdigest(), "checks": ["native report list", "compact window without page scrolling", "actual GUI preview", "actual GUI creation + independent ZIP decode", "zh/en via settings commands", "light/dark", "conditional codec/password controls", "encrypted controls fit default window", "actual settings popup + submenu structure", "native combo key selection", "encrypted preview to create + independent 7-Zip test", "Tab focus traversal", "worker cancellation", "recovery after cancellation", "short-window panel scrolling", "empty-input action state", "clean exit"], "limits": "Automated GUI smoke only; manual menu mouse selection, DPI, accessibility and visual acceptance remain open."}
         report["checks"].append("Office and compound suffix replacement / repeated selection")
+        report["checks"].append("Target size preview and exact ZIP size with independent decode")
         report["suffix_changes"] = suffix_changes
         (args.evidence / "gui-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps(report))

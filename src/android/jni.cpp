@@ -42,11 +42,23 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_henglie_evihcra_Native_cancel(JNIEnv *, jobject) {
     cancelled = true;
 }
+// Returns positive byte count on success, -1 on invalid number, or -2 on overflow.
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_henglie_evihcra_Native_parseByteSize(JNIEnv *env, jobject, jstring text) {
+    try {
+        auto bytes = evihcra::parse_byte_size(utf8(env, text), false);
+        return static_cast<jlong>(bytes);
+    } catch (const evihcra::Error &e) {
+        return e.key == "size_overflow" ? -2 : -1;
+    } catch (...) {
+        return -1;
+    }
+}
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_henglie_evihcra_Native_execute(JNIEnv *env, jobject, jobjectArray paths, jstring output,
     jstring format, jstring codec, jstring encryption, jstring password, jdouble target,
     jboolean maximum, jboolean write, jstring language, jint level,
-    jstring mtimeMode, jstring customMtime) {
+    jstring mtimeMode, jstring customMtime, jlong targetBytes) {
     using namespace evihcra;
     std::lock_guard<std::mutex> lock(task_mutex);
     cancelled = false;
@@ -71,7 +83,12 @@ Java_com_henglie_evihcra_Native_execute(JNIEnv *env, jobject, jobjectArray paths
             options.bloatli_quality = static_cast<int>(level);
         options.encryption = utf8(env, encryption);
         options.password = utf8(env, password);
-        options.target = target;
+        if (targetBytes < 0)
+            throw Error("number");
+        if (targetBytes > 0)
+            options.target_size = static_cast<std::uint64_t>(targetBytes);
+        else
+            options.target = target;
         options.maximize = maximum;
         auto mode = utf8(env, mtimeMode);
         if (!mode.empty())

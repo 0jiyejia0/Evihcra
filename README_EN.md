@@ -20,13 +20,13 @@
 ## ✨ What it does
 
 - Creates **archives larger than the original files**, readable by ordinary extraction software.
-- Accepts a target ratio such as `300%`, previews the attainable size, then creates the archive.
+- Accepts a target ratio (such as `300%`) or target archive size (such as `10 MiB`), previews the attainable size, then creates the archive.
 - Lets the current encoder template be as inefficient as it can with **Maximize**: DEFLATE writes one block per byte, each with the widest dynamic header RFC 1951 allows, for about **28950%** as a raw stream; XZ writes one SHA-256-checked Block per byte, about **6200%**; 7z LZMA2 writes one LZMA-coded chunk per byte, about **1200%**.
 - Streams data and encryption with no default input, output, member-count or block-count cap; uses ZIP64 automatically when needed.
 - Writes ZIP, 7z, gzip, zlib, XZ and TAR combinations for folders.
 - Offers ZIP AES-256, legacy ZipCrypto and 7z AES-256 password protection.
 - Provides a native Win32 + GDI+ interface with eight languages, light/dark themes, an accent color, drag-and-drop and cancellation.
-- Exposes planning, creation, JSON output and strict ratio tolerance through a CLI for scripts and AI tools.
+- Exposes planning, creation, JSON output and strict ratio or byte-size tolerance through a CLI for scripts and AI tools.
 
 Use it to study encoding overhead, make archive test fixtures, or just drop in a few files and see how big they get. The extra disk space is very real. 😂
 
@@ -34,7 +34,7 @@ Use it to study encoding overhead, make archive test fixtures, or just drop in a
 
 1. Open **Evihcra.exe**.
 2. Use Add files / Add folder, or drop items into the window.
-3. Choose the format, target ratio and encryption on the right.
+3. Choose the format, target (`%` ratio or target size in `B` / `KiB` / `MiB` / `GiB` / `KB` / `MB` / `GB`) and encryption on the right.
 4. Choose an output filename that does not exist.
 5. Select **Preview size** and review the original size, archive size and actual ratio.
 6. Select **Create archive**, then extract it with your usual archive tool.
@@ -97,7 +97,7 @@ evihcra-cli decompress folder.tar.br
 tar -xf folder.tar
 ```
 
-The CLI uses the chosen preset unless an explicit percentage target is supplied. Combine a level with `--target` and optionally `--tolerance`. Raw Brotli carries file content. The decoder strips `.br` for the output name or uses `-o`, checks stream completion and rejects trailing data. The format has no content checksum. The optional Linux desktop opener saves the decoded file and can open a restored TAR in the system archive manager. [Build and desktop integration](CONTRIBUTING.md#bloatli-linux)
+The CLI uses the chosen preset unless an explicit target is supplied. Combine a level with `--target` and optionally `--tolerance` (percentage), or with `--target-size` and optionally `--size-tolerance` (byte size). Raw Brotli carries file content. The decoder strips `.br` for the output name or uses `-o`, checks stream completion and rejects trailing data. The format has no content checksum. The optional Linux desktop opener saves the decoded file and can open a restored TAR in the system archive manager. [Build and desktop integration](CONTRIBUTING.md#bloatli-linux)
 
 ## 🖼️ Screenshots
 
@@ -136,6 +136,7 @@ Run these commands from the application directory:
 .\Evihcra.exe plan "documents" -o "documents.zip" --target 300 --json
 .\Evihcra.exe create "documents" -o "documents.zip" --target 300
 .\Evihcra.exe create "data.bin" -o "data.gz" --target 300 --tolerance 0.1
+.\Evihcra.exe create "documents" -o "documents-10MiB.zip" --target-size 10MiB --size-tolerance 0
 .\Evihcra.exe create "documents" -o "documents.7z" --encryption aes256 --ask-password
 .\Evihcra.exe create "data.bin" -o "maximum.zip" --maximize
 .\Evihcra.exe create "original.docx" -o "larger.docx" --target 300
@@ -153,7 +154,7 @@ Exit codes: `0` success, `2` invalid arguments or constraints, `3` runtime error
 - ZIP64 is automatic for large sizes, offsets or entry counts. Actual disk capacity, filesystem capabilities and format integer ranges still apply. Cancellation or a write failure removes the task's temporary output.
 - Optional caller-selected limits remain available as `--max-input-mib`, `--max-output-mib` and `--max-blocks`; all default to `0` (unlimited).
 - Real checks include an input larger than 4 GiB producing a roughly 7.5 GiB ZIP64 with independent extraction, and a ZIP64 containing 65,536 members. Payload memory stays bounded; names and directory metadata still grow with entry count.
-- Maximization applies to the current template and any explicitly selected task limits, with no claim of a global mathematical optimum. Multi-file ratio planning does not guarantee the globally nearest result.
+- Maximization applies to the current template and any explicitly selected task limits, with no claim of a global mathematical optimum. Multi-file ratio or byte-size planning does not guarantee the globally nearest result.
 - File bytes, paths and empty directories are preserved; original timestamps, ACLs and other filesystem metadata are not fully retained.
 - **33100% is a coarse bound for raw DEFLATE, not a generally attainable Maximize setting.** Each Maximize DEFLATE block carries only 1 byte: all 286 literal/length and 30 distance code lengths are written with 7-bit code-length codes, and the end-of-block code and the literal take 15 bits each, for 2316 bits per byte and a raw stream approaching 28950%. When every block must carry at least one byte, this is the upper bound for RFC 1951 dynamic blocks; container overhead is extra, and complete tiny archives can exceed that ratio. A 1-byte input named `one.bin` produces a valid 402-byte ZIP (40200%) that passes Python, Info-ZIP and 7-Zip extraction. Targets within the old template's reach produce output byte-identical to 0.1.1; the widest headers, LZMA-coded chunks and multi-Block XZ only kick in beyond that. Multi-Block XZ uses SHA-256 checks, so decoders that only support CRC checks (such as Rust's lzma-rs 0.3) cannot read it; because the XZ Index cannot exceed 16 GiB, the Block count stops growing at about 8.6 billion. Extreme streams pass independent decoding in 1/7/97/65536-byte input chunks, and deliberately truncated streams fail completion checks. Middleware must drain unconsumed input and verify EOF, checksums and file length. The reported original archive/middleware is unavailable, so its root cause is unconfirmed.
 - Windows x64/x86 have runtime checks; GUI validation is primarily on x64. Windows ARM64 is cross-compiled and untested on target hardware. Android JNI output/Unicode checks pass on an Android 13 x86_64 emulator, with ARM hardware acceptance pending. macOS remote build/runtime/package evidence is in Actions; Linux provides the creation CLI and an optional native Qt 6 Bloatli opener.

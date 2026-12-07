@@ -65,7 +65,7 @@ def main():
             table = win32gui.GetWindowRect(control(100))
             assert (panel[0] < table[0]) if lang == 'ar' else (panel[0] > table[0])
             # Visible primary action labels must fit their actual font and HWND.
-            for identifier in (101, 102, 103, 104, 113, 114, 123, 120):
+            for identifier in (101, 102, 103, 104, 113, 114, 123, 120, 110):
                 h = control(identifier)
                 caption = win32gui.GetWindowText(h)
                 dc = win32gui.GetDC(h)
@@ -82,7 +82,8 @@ def main():
                 win32gui.SelectObject(dc, old)
                 win32gui.ReleaseDC(h, dc)
                 win32gui.DeleteObject(font)
-                assert size.right + 8 <= width, (lang, identifier, caption, size.right, width)
+                padding = 22 if identifier == 110 else 8
+                assert size.right + padding <= width, (lang, identifier, caption, size.right, width)
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
                 assert winreg.QueryValueEx(key, 'Language')[0] == lang
             win32gui.RedrawWindow(window, None, None, win32con.RDW_INVALIDATE | win32con.RDW_UPDATENOW | win32con.RDW_ALLCHILDREN)

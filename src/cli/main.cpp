@@ -201,8 +201,8 @@ int run(const std::vector<std::string> &args) {
         // language/JSON mode, while respecting option values and the -- boundary.
         const std::vector<std::string> valued_options{
             "-o", "--output", "--format", "--quality", "-q", "--level", "--codec",
-            "--target", "--tolerance", "--max-blocks", "--max-input-mib", "--max-output-mib",
-            "--encryption", "--mtime", "--lang"};
+            "--target", "--tolerance", "--target-size", "--size-tolerance", "--max-blocks",
+            "--max-input-mib", "--max-output-mib", "--encryption", "--mtime", "--lang"};
         for (std::size_t i = 2; i < args.size() && args[i] != "--"; ++i) {
             const auto &option = args[i];
             if (option == "--json")
@@ -241,6 +241,7 @@ int run(const std::vector<std::string> &args) {
         Options o;
         bool specified = false, ask = false, piped = false, explicit_target = false,
              positional = false, explicit_codec = false, explicit_quality = false;
+        bool explicit_target_size = false, explicit_tolerance = false, explicit_size_tolerance = false;
         bool dictionary = false, full_trees = false;
         for (std::size_t i = 2; i < args.size(); ++i) {
             auto a = args[i];
@@ -289,9 +290,19 @@ int run(const std::vector<std::string> &args) {
             } else if (a == "--target") {
                 o.target = number(val());
                 explicit_target = true;
-            } else if (a == "--tolerance")
+            } else if (a == "--tolerance") {
                 o.tolerance = number(val());
-            else if (a == "--max-blocks")
+                explicit_tolerance = true;
+            } else if (a == "--target-size" || a.rfind("--target-size=", 0) == 0) {
+                auto value = a == "--target-size" ? val() : a.substr(a.find('=') + 1);
+                o.target_size = parse_byte_size(value, false);
+                explicit_target_size = true;
+            } else if (a == "--size-tolerance" || a.rfind("--size-tolerance=", 0) == 0) {
+                auto value = a == "--size-tolerance" ? val() : a.substr(a.find('=') + 1);
+                auto bytes = parse_byte_size(value, true);
+                o.size_tolerance = static_cast<std::int64_t>(bytes);
+                explicit_size_tolerance = true;
+            } else if (a == "--max-blocks")
                 o.max_blocks = unsigned_number(val());
             else if (a == "--max-input-mib")
                 o.max_input = mebibytes(val());
@@ -328,8 +339,22 @@ int run(const std::vector<std::string> &args) {
             else
                 o.inputs.push_back(fs::u8path(a));
         }
-        if ((o.maximize && explicit_target) || (ask && piped) || !supported_language(lang))
-            throw Error("argument");
+        if (!supported_language(lang))
+            throw Error("argument", "--lang");
+        if (ask && piped)
+            throw Error("argument", "--ask-password / --password-stdin");
+        if (explicit_target && explicit_target_size)
+            throw Error("argument", "--target / --target-size");
+        if (o.maximize && explicit_target)
+            throw Error("argument", "--maximize / --target");
+        if (o.maximize && explicit_target_size)
+            throw Error("argument", "--maximize / --target-size");
+        if (o.pure && explicit_target_size)
+            throw Error("argument", "--pure / --target-size");
+        if (explicit_tolerance && explicit_target_size)
+            throw Error("argument", "--tolerance / --target-size");
+        if (explicit_size_tolerance && !explicit_target_size)
+            throw Error("argument", "--size-tolerance");
         if (!specified && !o.output.empty())
             o.format = infer(o.output);
         if (o.format == "br" || o.format == "tar.br") {
@@ -345,7 +370,7 @@ int run(const std::vector<std::string> &args) {
                 if ((explicit_quality && o.bloatli_quality != 0) || full_trees || dictionary)
                     throw Error("argument");
                 o.bloatli_quality = 0;
-            } else if (!explicit_target) {
+            } else if (!explicit_target && !explicit_target_size) {
                 o.maximize = true;
             }
         } else if (explicit_quality || dictionary || full_trees) {
@@ -368,6 +393,10 @@ int run(const std::vector<std::string> &args) {
                           << std::setprecision(4) << result.ratio << "%\n";
             else
                 std::cout << text("undefined_ratio", lang) << '\n';
+            if (o.target_size)
+                std::cout << text("target_size_label", lang) << ": " << *o.target_size << " B\n"
+                          << text("difference", lang) << ": " << (result.size_error >= 0 ? "+" : "")
+                          << result.size_error << " B\n";
         }
         return 0;
     } catch (const Error &e) {

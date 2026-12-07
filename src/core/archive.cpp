@@ -4,8 +4,10 @@
 #include <cmath>
 #include <ctime>
 #include <iomanip>
+#include <limits>
 #include <set>
 #include <sstream>
+#include <string_view>
 #if defined(_WIN32)
 #include <windows.h>
 #endif
@@ -15,6 +17,22 @@ namespace {
 constexpr std::uint64_t Zip32 = 0xffffffffull;
 constexpr std::uint64_t TarOctalMax = 077777777777ull;
 constexpr std::int64_t FiletimeEpochDiff = 11644473600LL;
+constexpr auto MaxArchiveSize = static_cast<std::uint64_t>(INT64_MAX);
+std::uint64_t abs_diff(std::uint64_t a, std::uint64_t b) {
+    return a > b ? a - b : b - a;
+}
+double byte_delta(std::uint64_t a, std::uint64_t b) {
+    auto distance = static_cast<double>(abs_diff(a, b));
+    return a >= b ? distance : -distance;
+}
+// Convert a byte budget to a double that never exceeds value or MaxArchiveSize.
+double floor_double(std::uint64_t value) {
+    static const double max_desired = std::nextafter(static_cast<double>(MaxArchiveSize), 0.0);
+    double d = std::min(static_cast<double>(value), max_desired);
+    if (static_cast<std::uint64_t>(d) > value)
+        d = std::nextafter(d, 0.0);
+    return d;
+}
 struct CivilTime {
     int year = 1980, month = 1, day = 1, hour = 0, minute = 0, second = 0;
 };
@@ -373,6 +391,16 @@ void validate(const Options &o) {
         throw Error("zip_password_ascii");
     if (!std::isfinite(o.target) || o.target <= 0 || !std::isfinite(o.tolerance) ||
         o.tolerance < -1 || (o.maximize && o.pure))
+        throw Error("number");
+    if (o.target_size) {
+        if (!*o.target_size)
+            throw Error("number");
+        if (*o.target_size > MaxArchiveSize)
+            throw Error("size_overflow");
+        if (o.maximize || o.pure || o.tolerance >= 0)
+            throw Error("number");
+    }
+    if (o.size_tolerance < -1 || (o.size_tolerance >= 0 && !o.target_size))
         throw Error("number");
     if (o.inputs.empty())
         throw Error("input_required");
@@ -1073,9 +1101,72 @@ void make_wrapper(AtomicOutput &output, const Plan &p, const Options &o, const C
     output.bytes(tail);
 }
 } // namespace
+std::uint64_t parse_byte_size(const std::string &raw, bool allow_zero) {
+    constexpr std::string_view whitespace = " \t\n\r\f\v";
+    const auto first = raw.find_first_not_of(whitespace);
+    if (first == std::string::npos || raw[first] == '+' || raw[first] == '-')
+        throw Error("number");
+    const auto end = raw.find_last_not_of(whitespace) + 1;
+    auto is_digit = [](char c) { return c >= '0' && c <= '9'; };
+    auto pos = first;
+    while (pos < end && is_digit(raw[pos]))
+        ++pos;
+    const auto integer_end = pos;
+    const bool fractional = pos < end && raw[pos] == '.';
+    if (fractional) {
+        ++pos;
+        if (pos == end || !is_digit(raw[pos]))
+            throw Error("number");
+        while (pos < end && is_digit(raw[pos]))
+            ++pos;
+    } else if (pos == first) {
+        throw Error("number");
+    }
+    const auto number_end = pos;
+    while (pos < end && whitespace.find(raw[pos]) != std::string_view::npos)
+        ++pos;
+    auto unit = raw.substr(pos, end - pos);
+    for (auto &c : unit)
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+    static constexpr std::pair<std::string_view, std::uint64_t> units[] = {
+        {"", 1}, {"b", 1}, {"kb", 1000}, {"mb", 1000000}, {"gb", 1000000000},
+        {"tb", 1000000000000}, {"k", 1ull << 10}, {"kib", 1ull << 10},
+        {"m", 1ull << 20}, {"mib", 1ull << 20}, {"g", 1ull << 30}, {"gib", 1ull << 30},
+        {"t", 1ull << 40}, {"tib", 1ull << 40}};
+    std::uint64_t multiplier = 0;
+    for (const auto &[suffix, scale] : units)
+        if (suffix == unit) {
+            multiplier = scale;
+            break;
+        }
+    if (!multiplier || (fractional && multiplier == 1))
+        throw Error("number");
+
+    std::uint64_t integer = 0;
+    for (auto i = first; i < integer_end; ++i)
+        integer = add64(mul64(integer, 10), raw[i] - '0');
+    auto bytes = mul64(integer, multiplier);
+    if (fractional) {
+        // Propagate decimal digits right-to-left in integer arithmetic to round
+        // fractional scaled units half-up to the nearest byte without float loss.
+        std::uint64_t carry = 0, product = 0;
+        for (auto i = number_end; i > integer_end + 1;) {
+            product = (raw[--i] - '0') * multiplier + carry;
+            carry = product / 10;
+        }
+        bytes = add64(bytes, carry + (product % 10 >= 5));
+    }
+    if (bytes > MaxArchiveSize)
+        throw Error("size_overflow");
+    if (!allow_zero && bytes == 0)
+        throw Error("number");
+    return bytes;
+}
 Plan plan_archive(const Options &o, const Control &control) {
     control.check();
     validate(o);
+    const bool by_size = o.target_size.has_value();
     Plan p;
     p.repacked_document = is_document(o);
     p.members = p.repacked_document ? read_document(o, control) : collect(o, control);
@@ -1103,9 +1194,28 @@ Plan plan_archive(const Options &o, const Control &control) {
     p.streams.resize(is_zip(o) || is_seven(o) ? p.members.size() : 1);
     for (auto &stream : p.streams)
         stream = {0, 0, 0};
-    double desired = static_cast<double>(p.source_size) * (o.target / 100.0);
+    // Clamp byte targets below 2^63 so double conversion never overshoots INT64_MAX;
+    // size mode compares exact integer byte distances (underlying planners take double,
+    // so targets above 2^53 bytes still have double-precision step granularity).
+    const double desired = by_size ? floor_double(*o.target_size)
+                                   : static_cast<double>(p.source_size) * (o.target / 100.0);
     if (!std::isfinite(desired))
         throw Error("size_overflow");
+    auto ratio_error = [&](std::uint64_t size) {
+        return std::abs(static_cast<long double>(size) - desired);
+    };
+    // Prefer valid plans within MaxArchiveSize over closer candidates that overflow it.
+    auto closer = [&](std::uint64_t size, std::uint64_t best_size) {
+        if (size > MaxArchiveSize)
+            return best_size > MaxArchiveSize && size < best_size;
+        if (best_size > MaxArchiveSize)
+            return true;
+        return by_size ? abs_diff(size, *o.target_size) < abs_diff(best_size, *o.target_size)
+                       : ratio_error(size) < ratio_error(best_size);
+    };
+    auto at_target = [&](std::uint64_t size) {
+        return by_size ? size == *o.target_size : ratio_error(size) == 0;
+    };
     // Fat DEFLATE headers and LZMA-coded chunks only once the 0.1.1 templates
     // cannot reach the target for the whole archive, so in-reach targets keep
     // their earlier output byte for byte (xz stages its own search).
@@ -1119,7 +1229,8 @@ Plan plan_archive(const Options &o, const Control &control) {
                                        ? plan_lzma2(n, 0, o.max_blocks, true, false, false)
                                        : plan_deflate(n, 0, o.max_blocks, true, false, false);
             }
-            wide = desired > static_cast<double>(size_of(p, o));
+            const auto lean_size = size_of(p, o);
+            wide = by_size ? *o.target_size > lean_size : desired > static_cast<double>(lean_size);
         } catch (const Error &error) {
             if (error.key != "size_overflow")
                 throw;
@@ -1129,14 +1240,17 @@ Plan plan_archive(const Options &o, const Control &control) {
     }
     std::vector<EncodingPlan> best;
     std::uint64_t best_size = 0;
-    long double best_error = std::numeric_limits<long double>::infinity();
     std::uint64_t last_size = UINT64_MAX;
     for (int pass = 0; pass < 8; ++pass) {
         control.check();
         // XZ, GZIP and Brotli planners price their complete output streams.
-        auto available = (is_xz(o) || is_gzip(o) || is_brotli(o))
-                             ? desired
-                             : desired - static_cast<double>(size_of(p, o) - raw_size(p));
+        auto available = desired;
+        if (!is_xz(o) && !is_gzip(o) && !is_brotli(o)) {
+            const auto overhead = size_of(p, o) - raw_size(p);
+            available = by_size ? (*o.target_size >= overhead ? floor_double(*o.target_size - overhead)
+                                                              : byte_delta(*o.target_size, overhead))
+                                : desired - static_cast<double>(overhead);
+        }
         for (std::size_t i = 0; i < p.streams.size(); ++i) {
             control.check();
             auto n = is_zip(o) || is_seven(o) ? p.members[i].size : p.stream_size;
@@ -1183,18 +1297,168 @@ Plan plan_archive(const Options &o, const Control &control) {
                                : plan_deflate(n, share, o.max_blocks, o.maximize, o.pure, wide);
         }
         auto size = size_of(p, o);
-        auto error = std::abs(static_cast<long double>(size) - desired);
-        if (pass == 0 || error < best_error) {
+        if (pass == 0 || closer(size, best_size)) {
             best = p.streams;
             best_size = size;
-            best_error = error;
         }
-        if (o.maximize || o.pure || is_brotli(o) || size == last_size || error == 0)
+        if (o.maximize || o.pure || is_brotli(o) || size == last_size || at_target(size))
             break;
         last_size = size;
     }
     p.streams = std::move(best);
     p.archive_size = best_size;
+    // Discrete codec steps and container overhead can still push a near-INT64_MAX
+    // target slightly past MaxArchiveSize; back off the largest stream(s) into range
+    // before any multi-file residual pass refines within the limit.
+    if (by_size && !o.maximize && !o.pure && p.archive_size > MaxArchiveSize) {
+        auto plan_backoff_stream = [&](std::uint64_t n, double wanted) {
+            if (is_brotli(o)) {
+                const int quality = o.bloatli_quality;
+                const bool capped = quality >= 1 && quality <= 7;
+                const double target = capped ? std::min(std::ldexp(static_cast<double>(n), quality), wanted)
+                                             : wanted;
+                return plan_bloatli(n, target, o.max_blocks, false, quality == 0, quality >= 10);
+            }
+            if (is_xz(o))
+                return plan_xz(n, wanted, o.max_blocks, false, false);
+            if (is_gzip(o))
+                return plan_gzip(n, wanted, o.max_blocks, false, false);
+            if (use_bzip2(o))
+                return plan_bzip2(n, wanted, o.max_blocks, false, false);
+            if (use_lzma(o))
+                return plan_lzma2(n, wanted, o.max_blocks, false, false, wide);
+            return plan_deflate(n, wanted, o.max_blocks, false, false, wide);
+        };
+        const bool per_member = is_zip(o) || is_seven(o);
+        const double infinity = std::numeric_limits<double>::infinity();
+        auto backoff_stream = [&](std::size_t i) {
+            const auto n = per_member ? p.members[i].size : p.stream_size;
+            const auto initial_stream = p.streams[i];
+            const auto initial_size = p.archive_size;
+            const std::uint64_t stream_current = (is_xz(o) || is_gzip(o) || is_brotli(o))
+                                                     ? initial_size
+                                                     : initial_stream.packed_size;
+            std::uint64_t step = initial_size - MaxArchiveSize;
+            double last_wanted = infinity, high_overflow = infinity, low_valid = -1.0;
+            auto best_stream = initial_stream;
+            auto best_archive = initial_size;
+            std::uint64_t cached_packed = initial_stream.packed_size;
+            std::uint64_t cached_size = initial_size;
+            auto try_backoff = [&](double wanted) -> std::optional<std::uint64_t> {
+                try {
+                    const auto candidate = plan_backoff_stream(n, wanted);
+                    if (per_member && candidate.packed_size == cached_packed) {
+                        p.streams[i] = candidate;
+                        return cached_size;
+                    }
+                    p.streams[i] = candidate;
+                    const auto size = size_of(p, o);
+                    if (per_member) {
+                        cached_packed = candidate.packed_size;
+                        cached_size = size;
+                    }
+                    return size;
+                } catch (const Error &e) {
+                    if (e.key != "size_overflow")
+                        throw;
+                    return std::nullopt;
+                }
+            };
+            for (unsigned attempt = 0; attempt < 66; ++attempt) {
+                control.check();
+                double wanted = stream_current > step ? floor_double(stream_current - step) : 0.0;
+                if (wanted >= last_wanted) {
+                    if (last_wanted <= 0.0)
+                        break;
+                    wanted = std::nextafter(last_wanted, 0.0);
+                }
+                last_wanted = wanted;
+                const auto size = try_backoff(wanted);
+                if (size && closer(*size, best_archive)) {
+                    best_stream = p.streams[i];
+                    best_archive = *size;
+                }
+                if (size && *size <= MaxArchiveSize) {
+                    low_valid = wanted;
+                    break;
+                }
+                high_overflow = wanted;
+                if (wanted <= 0.0)
+                    break;
+                step = step <= stream_current / 2 ? step * 2 : stream_current;
+            }
+            if (low_valid >= 0.0 && std::isfinite(high_overflow) && low_valid < high_overflow) {
+                for (unsigned attempt = 0; attempt < 16; ++attempt) {
+                    control.check();
+                    const double mid = low_valid + (high_overflow - low_valid) * 0.5;
+                    if (!(mid > low_valid && mid < high_overflow))
+                        break;
+                    const auto size = try_backoff(mid);
+                    if (size && *size <= MaxArchiveSize) {
+                        low_valid = mid;
+                        if (closer(*size, best_archive)) {
+                            best_stream = p.streams[i];
+                            best_archive = *size;
+                        }
+                    } else {
+                        high_overflow = mid;
+                    }
+                }
+            }
+            p.streams[i] = best_stream;
+            p.archive_size = best_archive;
+        };
+        if (!per_member) {
+            backoff_stream(0);
+        } else {
+            // Walk non-empty members in O(N) (largest first), tracking coded byte
+            // savings so size_of and exact backoff only run once savings cross excess.
+            std::vector<std::size_t> candidates;
+            for (std::size_t i = 0; i < p.members.size(); ++i)
+                if (p.members[i].size > 0)
+                    candidates.push_back(i);
+            const auto top_count = std::min<std::size_t>(64, candidates.size());
+            std::partial_sort(candidates.begin(), candidates.begin() + top_count, candidates.end(),
+                              [&](auto a, auto b) { return p.streams[a].packed_size > p.streams[b].packed_size; });
+            auto plan_min_stream = [&](std::uint64_t n) {
+                return use_bzip2(o) ? plan_bzip2(n, 0.0, o.max_blocks, false, true)
+                       : use_lzma(o) ? plan_lzma2(n, 0.0, o.max_blocks, false, true, wide)
+                                     : plan_deflate(n, 0.0, o.max_blocks, false, true, wide);
+            };
+            std::uint64_t excess = p.archive_size - MaxArchiveSize;
+            std::uint64_t saved = 0;
+            bool dirty = false;
+            for (auto i : candidates) {
+                control.check();
+                const auto previous = p.streams[i];
+                const auto min_stream = plan_min_stream(p.members[i].size);
+                if (min_stream.packed_size >= previous.packed_size)
+                    continue;
+                const auto old_coded = crypt_size(previous.packed_size, o);
+                const auto new_coded = crypt_size(min_stream.packed_size, o);
+                const auto drop = old_coded > new_coded ? old_coded - new_coded : 0;
+                if (drop >= excess - saved) {
+                    if (dirty) {
+                        p.archive_size = size_of(p, o);
+                        dirty = false;
+                    }
+                    if (p.archive_size <= MaxArchiveSize)
+                        break;
+                    backoff_stream(i);
+                    if (p.archive_size <= MaxArchiveSize)
+                        break;
+                    excess = p.archive_size - MaxArchiveSize;
+                    saved = 0;
+                } else {
+                    p.streams[i] = min_stream;
+                    saved += drop;
+                    dirty = true;
+                }
+            }
+            if (dirty)
+                p.archive_size = size_of(p, o);
+        }
+    }
     // Carry the whole-container residual into each stream, rather than rounding
     // every proportional share independently. Re-evaluate encryption alignment,
     // 7z VLI and ZIP64 overhead for every accepted change.
@@ -1213,23 +1477,33 @@ Plan plan_archive(const Options &o, const Control &control) {
             bool improved = false;
             for (auto i : candidates) {
                 control.check();
-                if (best_error == 0)
+                if (at_target(p.archive_size))
                     break;
                 auto n = p.members[i].size;
                 if (!n)
                     continue;
                 auto previous = p.streams[i];
-                double wanted = static_cast<double>(previous.packed_size) +
-                                desired - static_cast<double>(p.archive_size);
+                double wanted;
+                if (by_size) {
+                    const auto delta = abs_diff(p.archive_size, *o.target_size);
+                    if (*o.target_size >= p.archive_size) {
+                        wanted = floor_double(add64(previous.packed_size, delta));
+                    } else {
+                        wanted = previous.packed_size >= delta
+                                     ? floor_double(previous.packed_size - delta)
+                                     : byte_delta(previous.packed_size, delta);
+                    }
+                } else {
+                    wanted = static_cast<double>(previous.packed_size) +
+                             desired - static_cast<double>(p.archive_size);
+                }
                 p.streams[i] = use_bzip2(o)
                                    ? plan_bzip2(n, wanted, o.max_blocks, false, false)
                                : use_lzma(o)
                                    ? plan_lzma2(n, wanted, o.max_blocks, false, false, wide)
                                    : plan_deflate(n, wanted, o.max_blocks, false, false, wide);
                 auto size = size_of(p, o);
-                auto error = std::abs(static_cast<long double>(size) - desired);
-                if (error < best_error) {
-                    best_error = error;
+                if (closer(size, p.archive_size)) {
                     p.archive_size = size;
                     improved = true;
                 } else {
@@ -1240,18 +1514,26 @@ Plan plan_archive(const Options &o, const Control &control) {
                 break;
         }
     }
-    if (p.archive_size > static_cast<std::uint64_t>(INT64_MAX))
+    if (p.archive_size > MaxArchiveSize)
         throw Error("size_overflow");
     if (o.max_output && p.archive_size > o.max_output)
         throw Error("output_budget");
     if (is_zip(o))
         p.uses_zip64 = zip_layout(p, o).large;
-    if (p.source_size) {
+    if (p.source_size)
         p.ratio = static_cast<double>(p.archive_size) * 100 / p.source_size;
-        p.error = p.ratio - o.target;
+    if (by_size) {
+        p.size_error = static_cast<std::int64_t>(p.archive_size) -
+                       static_cast<std::int64_t>(*o.target_size);
+        if (o.size_tolerance >= 0 &&
+            abs_diff(p.archive_size, *o.target_size) > static_cast<std::uint64_t>(o.size_tolerance))
+            throw Error("tolerance");
+    } else {
+        if (p.source_size)
+            p.error = p.ratio - o.target;
+        if (o.tolerance >= 0 && (!p.source_size || (!o.maximize && std::abs(p.error) > o.tolerance)))
+            throw Error("tolerance");
     }
-    if (o.tolerance >= 0 && (!p.source_size || (!o.maximize && std::abs(p.error) > o.tolerance)))
-        throw Error("tolerance");
     control.check();
     return p;
 }
@@ -1292,14 +1574,24 @@ std::string plan_json(const Plan &p, const Options &o, bool written) {
     out << std::setprecision(12) << "{\"ok\":true,\"written\":" << (written ? "true" : "false")
         << ",\"format\":\"" << o.format << "\",\"source_bytes\":" << p.source_size
         << ",\"stream_bytes\":" << p.stream_size << ",\"archive_bytes\":" << p.archive_size
-        << ",\"target_percent\":" << o.target << ",\"ratio_percent\":";
+        << ",\"target_percent\":";
+    if (o.target_size)
+        out << "null,\"target_bytes\":" << *o.target_size;
+    else
+        out << o.target << ",\"target_bytes\":null";
+    out << ",\"ratio_percent\":";
     if (p.source_size)
         out << p.ratio;
     else
         out << "null";
     out << ",\"error_percentage_points\":";
-    if (p.source_size && !o.maximize)
+    if (!o.target_size && p.source_size && !o.maximize)
         out << p.error;
+    else
+        out << "null";
+    out << ",\"error_bytes\":";
+    if (o.target_size)
+        out << p.size_error;
     else
         out << "null";
     out << ",\"uses_tar\":" << (p.uses_tar ? "true" : "false")

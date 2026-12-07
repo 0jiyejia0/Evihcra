@@ -992,7 +992,7 @@ EncodingPlan plan_bzip2(std::uint64_t n, double desired, std::uint64_t cap, bool
             std::uint64_t bytes = 0;
             try {
                 bytes = bzip2_size(n, width, mid);
-                ok = true;
+                ok = bytes <= static_cast<std::uint64_t>(INT64_MAX);
             } catch (const Error &e) {
                 if (e.key != "size_overflow")
                     throw;
@@ -1011,6 +1011,8 @@ EncodingPlan plan_bzip2(std::uint64_t n, double desired, std::uint64_t cap, bool
                     continue;
                 throw;
             }
+            if (bytes > static_cast<std::uint64_t>(INT64_MAX))
+                continue;
             auto err = std::abs(static_cast<long double>(bytes) - static_cast<long double>(desired));
             if (!found || err < best_error) {
                 found = true;
