@@ -356,8 +356,13 @@ struct Job {
     [_targetUnit setContentHuggingPriority:NSLayoutPriorityDefaultHigh
                            forOrientation:NSLayoutConstraintOrientationHorizontal];
     NSStackView *target = stack(@[_ratio, _targetUnit], NSUserInterfaceLayoutOrientationHorizontal, 6);
+    // Keep the options rows and grid at their intrinsic height so extra window height stays below the pane.
+    [target setContentHuggingPriority:NSLayoutPriorityDefaultHigh
+                       forOrientation:NSLayoutConstraintOrientationVertical];
     [_targetUnit.widthAnchor constraintEqualToConstant:74].active = YES;
     _maximize = [NSButton checkboxWithTitle:[self tr:"maximum"] target:self action:@selector(optionsChanged:)];
+    [_maximize setContentHuggingPriority:NSLayoutPriorityDefaultHigh
+                          forOrientation:NSLayoutConstraintOrientationVertical];
     [_labels setObject:@"maximum" forKey:_maximize];
     _password = [[NSSecureTextField alloc] init];
     _password.delegate = self;
@@ -375,6 +380,8 @@ struct Job {
         @[[self fieldLabel:"mtime_short" heading:NO], _mtime],
         @[[self fieldLabel:"mtime_custom_short" heading:NO], _customTime]
     ]];
+    [grid setContentHuggingPriority:NSLayoutPriorityDefaultHigh
+                     forOrientation:NSLayoutConstraintOrientationVertical];
     _customTimeRow = [grid rowAtIndex:grid.numberOfRows - 1];
     grid.rowSpacing = 10;
     grid.columnSpacing = 12;
@@ -387,6 +394,8 @@ struct Job {
     _targetNote.lineBreakMode = NSLineBreakByWordWrapping;
     NSStackView *pane = stack(@[[self fieldLabel:"archive_options" heading:YES], grid, _targetNote],
                               NSUserInterfaceLayoutOrientationVertical, 14);
+    [pane setContentHuggingPriority:NSLayoutPriorityDefaultHigh
+                     forOrientation:NSLayoutConstraintOrientationVertical];
     [NSLayoutConstraint activateConstraints:@[
         [pane.widthAnchor constraintEqualToConstant:305],
         [grid.widthAnchor constraintEqualToAnchor:pane.widthAnchor],

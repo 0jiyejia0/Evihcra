@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 // Run the actual AppKit delegate and controls on the main thread. The production
 // entry point is renamed only in this test translation unit.
@@ -60,6 +61,7 @@ int main(int argc, char **argv) {
             // application delegate which could terminate before assertions finish.
             [app applicationDidFinishLaunching:nil];
             NSWindow *window = field<NSWindow *>(app, @"_window");
+            [window.contentView layoutSubtreeIfNeeded];
             NSButton *create = field<NSButton *>(app, @"_create");
             NSButton *preview = field<NSButton *>(app, @"_preview");
             NSButton *cancel = field<NSButton *>(app, @"_cancel");
@@ -75,6 +77,23 @@ int main(int argc, char **argv) {
             NSPopUpButton *format = field<NSPopUpButton *>(app, @"_format");
             NSPopUpButton *targetUnit = field<NSPopUpButton *>(app, @"_targetUnit");
             NSTableView *table = field<NSTableView *>(app, @"_table");
+            NSGridView *grid = (NSGridView *)ratio.superview.superview;
+            require([grid cellAtColumnIndex:1 rowIndex:3].contentView == ratio.superview &&
+                        [grid cellAtColumnIndex:1 rowIndex:4].contentView == maximize,
+                    "Target and Maximize occupy consecutive options rows");
+            auto requireRowSpacing = [&](const char *message) {
+                CGFloat gap = NSMinY(ratio.superview.frame) - NSMaxY(maximize.frame);
+                require(std::abs(gap - grid.rowSpacing) <= 1.0, message);
+            };
+            requireRowSpacing("Target and Maximize use the grid spacing at launch");
+            NSRect originalFrame = window.frame;
+            NSRect tallerFrame = originalFrame;
+            tallerFrame.size.height = 760;
+            [window setFrame:tallerFrame display:NO];
+            [window.contentView layoutSubtreeIfNeeded];
+            requireRowSpacing("Target and Maximize use the grid spacing after resizing");
+            [window setFrame:originalFrame display:NO];
+            [window.contentView layoutSubtreeIfNeeded];
             require(window.visible && !create.enabled, "Empty native window disables creation");
             require([selection(targetUnit) isEqualToString:@"%"], "Target defaults to percentage");
             maximize.state = NSControlStateValueOn;
