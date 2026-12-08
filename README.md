@@ -19,7 +19,7 @@
 
 - 把文件或文件夹生成 **比原始数据更大的压缩包**，让普通解压软件（如：winrar、7z、360解压、winzip、好压、快压）正常还原原文件。
 - 输入目标比例（例如 `300%`）或目标体积（例如 `10 MiB`），先预估产物大小和实际可达结果，再生成文件。
-- 勾选“最大化”，让当前编码模板尽量发挥“低效率”：DEFLATE 每字节一个块、每块用 RFC 1951 允许的最宽动态表头，原始流约 **28950%**；XZ 每字节一个带 SHA-256 校验的 Block，约 **6200%**；7z LZMA2 每字节一个 LZMA 编码块，约 **1200%**。
+- 勾选“最大化”，让当前编码模板尽量发挥“低效率”：DEFLATE 每字节一个块、每块用 RFC 1951 允许的最宽动态表头，原始流约 **28950%**（GZIP 多 Member 串联约 **31000%**）；XZ 每字节一个带 SHA-256 校验的 4 过滤器独立 Stream，约 **11200%**；7z LZMA2 每字节一个 LZMA 编码块，约 **1200%**；Bloatli 11 级渐近可达 **96250%**；BZip2 每字节 6 组多米诺链码表，约 **522300%**（详见 [压缩率上下限数学证明](docs/BOUNDS_PROOF.md)）。
 - 流式读写与加密，默认不设输入、输出大小或块数上限；大 ZIP 自动使用 ZIP64。
 - 创建 ZIP、7z、gzip、zlib、XZ，以及目录用的 TAR 组合格式。
 - 使用 ZIP AES-256、ZipCrypto 或 7z AES-256 保护内容。
@@ -216,7 +216,7 @@ macOS 使用 AppKit 原生 `.app`，Intel / Apple Silicon 共用 Universal 包�
 
 ## 📚 文档与许可
 
-- [介绍文章](介绍文章.md) · [开发说明](CONTRIBUTING.md)
+- [介绍文章](介绍文章.md) · [开发说明](CONTRIBUTING.md) · [压缩率上下限数学证明](docs/BOUNDS_PROOF.md)
 - 公开仓库：https://github.com/Henglie/Evihcra
 - 作者：恒烈 / Henglie / EternalBlaze。
 - 项目采用 [Apache License 2.0](LICENSE)；内置开源组件见 [NOTICE](NOTICE)。

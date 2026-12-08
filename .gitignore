@@ -55,12 +55,15 @@
 !/README_TR.md
 !/VERSION
 !/distribution/manifest.json
+!/docs/BOUNDS_PROOF.md
+!/docs/BOUNDS_PROOF_EN.md
 !/platforms/android/app/build.gradle.kts
 !/platforms/android/build.gradle.kts
 !/platforms/android/gradle.properties
 !/platforms/android/settings.gradle.kts
 !/tests/android_smoke.py
 !/tests/bloatli.py
+!/tests/bounds_proof.py
 !/tests/core_tests.cpp
 !/tests/gui_languages.py
 !/tests/gui_smoke.py

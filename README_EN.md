@@ -21,7 +21,7 @@
 
 - Creates **archives larger than the original files**, readable by ordinary extraction software.
 - Accepts a target ratio (such as `300%`) or target archive size (such as `10 MiB`), previews the attainable size, then creates the archive.
-- Lets the current encoder template be as inefficient as it can with **Maximize**: DEFLATE writes one block per byte, each with the widest dynamic header RFC 1951 allows, for about **28950%** as a raw stream; XZ writes one SHA-256-checked Block per byte, about **6200%**; 7z LZMA2 writes one LZMA-coded chunk per byte, about **1200%**.
+- Lets the current encoder template be as inefficient as it can with **Maximize**: DEFLATE writes one block per byte, each with the widest dynamic header RFC 1951 allows, for about **28950%** as a raw stream (or **31000%** with concatenated GZIP members); XZ writes one 4-filter SHA-256 standalone Stream per byte, about **11200%**; 7z LZMA2 writes one LZMA-coded chunk per byte, about **1200%**; Bloatli level 11 reaches up to **96250%**; and BZip2 reaches **522300%** with 6 domino-chain tables (see [Compression-ratio bounds proof](docs/BOUNDS_PROOF_EN.md)).
 - Streams data and encryption with no default input, output, member-count or block-count cap; uses ZIP64 automatically when needed.
 - Writes ZIP, 7z, gzip, zlib, XZ and TAR combinations for folders.
 - Offers ZIP AES-256, legacy ZipCrypto and 7z AES-256 password protection.
@@ -192,7 +192,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 
 ## 📚 Documentation and license
 
-- [Introduction article (Chinese)](介绍文章.md) · [Development guide](CONTRIBUTING.md)
+- [Introduction article (Chinese)](介绍文章.md) · [Development guide](CONTRIBUTING.md) · [Compression-ratio bounds proof](docs/BOUNDS_PROOF_EN.md)
 - Public repository: [Henglie/Evihcra](https://github.com/Henglie/Evihcra) · [Issue tracker](https://github.com/Henglie/Evihcra/issues)
 - Author: Henglie / EternalBlaze.
 - Licensed under [Apache License 2.0](LICENSE); embedded components are listed in [NOTICE](NOTICE).

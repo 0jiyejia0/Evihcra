@@ -6,13 +6,13 @@
   "public_source": {
     "files": [
       ".clang-format", ".gitignore", "CMakeLists.txt", "CMakePresets.json", "VERSION",
-      "LICENSE", "NOTICE", "README.md", "README_EN.md", "README_JA.md", "README_KO.md", "README_FR.md", "README_RU.md", "README_AR.md", "README_TR.md", "CHANGELOG.md", "CONTRIBUTING.md", "介绍文章.md",
+      "LICENSE", "NOTICE", "README.md", "README_EN.md", "README_JA.md", "README_KO.md", "README_FR.md", "README_RU.md", "README_AR.md", "README_TR.md", "CHANGELOG.md", "CONTRIBUTING.md", "介绍文章.md", "docs/BOUNDS_PROOF.md", "docs/BOUNDS_PROOF_EN.md",
       "distribution/manifest.json", "third_party/checksums.json",
       "实验文件/notes.txt", "实验文件/sample.bin", "实验文件/table.csv", "实验文件/demo-300.zip",
       "tools/build.ps1", "tools/generate_icon.py", "tools/capture_screenshots.py", "tools/distribution.py",
       "tests/core_tests.cpp", "tests/interop.py", "tests/gui_smoke.py", "tests/streaming_limits.py", "tests/regression_011.py",
       "tools/build-android.ps1", "tools/package_macos.py", "tests/localization.py", "tests/gui_languages.py", "tests/android_smoke.py", "tests/package_check.py",
-      "tests/macos_gui_tests.mm", "tests/macos_gui_decode.py", "tests/bloatli.py", "tests/sevenzip_header.py", "tests/regressions.py",
+      "tests/macos_gui_tests.mm", "tests/macos_gui_decode.py", "tests/bloatli.py", "tests/bounds_proof.py", "tests/sevenzip_header.py", "tests/regressions.py",
       "platforms/android/settings.gradle.kts", "platforms/android/build.gradle.kts", "platforms/android/gradle.properties", "platforms/android/app/build.gradle.kts"
     ],
     "trees": ["cmake", "include", "src", "third_party/mbedtls", "third_party/brotli", "docs/images", ".github/workflows", "platforms/android/app/src"],
