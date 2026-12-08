@@ -19,7 +19,7 @@
 
 - Créer, à partir de fichiers ou de dossiers, des **archives plus grosses que les données d’origine**, que les logiciels d’extraction habituels peuvent restaurer.
 - Saisir un ratio cible (ex. `300%`) ou une taille cible (ex. `10 MiB`), estimer le résultat atteignable, puis créer le fichier.
-- Choisir la maximisation pour pousser l’« inefficacité » du modèle d’encodage actuel : DEFLATE avec un bloc par octet, chacun portant l’en-tête dynamique le plus large permis par la RFC 1951, environ **28950%** en flux brut ; XZ avec un Block vérifié par SHA-256 par octet, environ **6200%** ; LZMA2 de 7z avec un bloc codé LZMA par octet, environ **1200%**.
+- Choisir la maximisation pour pousser l’« inefficacité » du modèle d’encodage actuel : DEFLATE avec un bloc par octet, chacun portant l’en-tête dynamique le plus large permis par la RFC 1951, environ **28950%** en flux brut (ou **31000%** avec des membres GZIP concaténés) ; XZ avec un Stream indépendant à 4 filtres vérifié par SHA-256 par octet, environ **11200%** ; LZMA2 de 7z avec un bloc codé LZMA par octet, environ **1200%** ; Bloatli niveau 11 jusqu’à **96250%** ; et BZip2 jusqu’à **522300%** avec 6 tables en chaîne domino ([preuve mathématique des bornes, en anglais](docs/BOUNDS_PROOF_EN.md)).
 - Lire, écrire et chiffrer en flux, sans plafond par défaut sur les tailles d’entrée/sortie, le nombre d’entrées ou de blocs. Les grands ZIP utilisent automatiquement ZIP64.
 - Produire des ZIP, 7z, gzip, zlib, XZ et des combinaisons TAR pour les dossiers.
 - Protéger le contenu avec ZIP AES-256, ZipCrypto ou 7z AES-256.
@@ -172,7 +172,7 @@ Historique complet dans [CHANGELOG.md](CHANGELOG.md).
 
 ## 📚 Documentation et licence
 
-- [Article de présentation, en chinois](介绍文章.md) · [Guide de développement, en chinois](CONTRIBUTING.md)
+- [Article de présentation, en chinois](介绍文章.md) · [Guide de développement, en chinois](CONTRIBUTING.md) · [Preuve des bornes de ratio, en anglais](docs/BOUNDS_PROOF_EN.md)
 - Dépôt public : https://github.com/Henglie/Evihcra
 - Auteur : 恒烈 / Henglie / EternalBlaze.
 - Sous [Apache License 2.0](LICENSE) ; composants intégrés dans [NOTICE](NOTICE).

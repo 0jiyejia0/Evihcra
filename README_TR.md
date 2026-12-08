@@ -19,7 +19,7 @@
 
 - Dosya ve klasörlerden **özgün verilerden daha büyük arşivler** oluşturur. Sıradan arşiv çıkarma yazılımları özgün dosyaları geri yükleyebilir.
 - `300%` gibi bir hedef oran ya da `10 MiB` gibi bir hedef boyut alır; ulaşılabilir sonucu tahmin edip ardından dosyayı oluşturur.
-- En üst düzeye çıkarma seçeneği, mevcut kodlama şablonunun “verimsizliğini” sonuna kadar kullanır: DEFLATE her bayt için bir blok kullanır ve her blokta RFC 1951’in izin verdiği en geniş dinamik başlığı yazar, ham akış yaklaşık **28950%** olur; XZ her bayt için SHA-256 sağlamalı bir Block kullanır, yaklaşık **6200%**; 7z LZMA2 her bayt için LZMA ile kodlanmış bir parça kullanır, yaklaşık **1200%**.
+- En üst düzeye çıkarma seçeneği, mevcut kodlama şablonunun “verimsizliğini” sonuna kadar kullanır: DEFLATE her bayt için bir blok kullanır ve her blokta RFC 1951’in izin verdiği en geniş dinamik başlığı yazar, ham akış yaklaşık **28950%** olur (ardışık GZIP üyeleriyle yaklaşık **31000%**); XZ her bayt için 4 filtreli ve SHA-256 sağlamalı bağımsız bir Stream kullanır, yaklaşık **11200%**; 7z LZMA2 her bayt için LZMA ile kodlanmış bir parça kullanır, yaklaşık **1200%**; Bloatli 11. düzeyde **96250%**’e, BZip2 ise 6 domino zinciri tablosuyla **522300%**’e ulaşır ([sınırların matematiksel kanıtı, İngilizce](docs/BOUNDS_PROOF_EN.md)).
 - Akışlı okuma, yazma ve şifreleme. Varsayılan giriş/çıkış boyutu, üye sayısı veya blok sayısı sınırı yoktur; büyük ZIP’lerde ZIP64 otomatik kullanılır.
 - ZIP, 7z, gzip, zlib, XZ ve klasörler için TAR birleşimleri üretir.
 - İçeriği ZIP AES-256, ZipCrypto veya 7z AES-256 ile korur.
@@ -172,7 +172,7 @@ Tam sürüm geçmişi için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın.
 
 ## 📚 Belgeler ve lisans
 
-- [Çince tanıtım yazısı](介绍文章.md) · [Çince geliştirme rehberi](CONTRIBUTING.md)
+- [Çince tanıtım yazısı](介绍文章.md) · [Çince geliştirme rehberi](CONTRIBUTING.md) · [İngilizce sınır kanıtı](docs/BOUNDS_PROOF_EN.md)
 - Açık depo: https://github.com/Henglie/Evihcra
 - Yazar: 恒烈 / Henglie / EternalBlaze.
 - [Apache License 2.0](LICENSE) lisanslıdır; gömülü bileşenler [NOTICE](NOTICE) içinde listelenir.
